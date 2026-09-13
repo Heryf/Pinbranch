@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 type Theme = "light" | "dark";
 
@@ -34,6 +34,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // 避免初次渲染把 head 内联脚本设置的 class 又移除造成 FOUC。
   const [theme, setTheme] = useState<Theme>("light");
   const [mounted, setMounted] = useState(false);
+  // 记录最近一次切换的序号，避免快速连点时前一次的回调提前解除过渡抑制
+  const toggleSeqRef = useRef(0);
 
   useEffect(() => {
     setMounted(true);
@@ -53,7 +55,22 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [theme, mounted]);
 
   const toggleTheme = useCallback(() => {
+    const root = document.documentElement;
+    const seq = ++toggleSeqRef.current;
+    // 1) 立即加上全局过渡抑制类，所有 transition-* 元素在同一帧完成颜色切换
+    root.classList.add("theme-switching");
+    // 2) 切换主题（触发 CSS 变量更新）
     setTheme((prev) => (prev === "light" ? "dark" : "light"));
+    // 3) 两帧后移除抑制类，恢复 hover/active 等微交互的平滑过渡
+    //    rAF×2 保证浏览器已用新颜色重绘完成，再放行动画
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        // 只有最后一次切换才负责移除，防止连点时的时序竞争
+        if (seq === toggleSeqRef.current) {
+          root.classList.remove("theme-switching");
+        }
+      });
+    });
   }, []);
 
   return (

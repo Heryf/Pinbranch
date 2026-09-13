@@ -28,11 +28,10 @@ async function checkSiteSettingTableExists() {
 
 type Props = {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }
 
 export const generateMetadata = async (
-  { params, searchParams }: Props,
+  _props: Props,
   parent: ResolvingMetadata
 ): Promise<Metadata> => {
   try {

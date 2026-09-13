@@ -261,7 +261,7 @@ function SearchParamsComponent() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-background text-foreground">Loading...</div>}>
       <SearchParamsComponent />
     </Suspense>
   );

@@ -82,9 +82,30 @@
   * {
     @apply border-border;
   }
+  html {
+    /* 兜底背景：避免任何场景下浏览器默认白色画布透出（主题切换瞬间、body 高度不足时） */
+    background-color: hsl(var(--background));
+    min-height: 100%;
+  }
   body {
     @apply bg-background text-foreground;
+    min-height: 100vh;
   }
+}
+
+/* ====== 主题切换闪烁修复 ====== */
+/* 主题切换瞬间禁用全局过渡/动画，让所有元素的颜色在同一帧切换，
+   避免 2723+ transition-all 元素分批切换造成的异步闪烁（白色中间帧） */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+  animation: none !important;
+}
+/* 兜底：当根级 html 没有主题类（首次渲染）时，浏览器滚条颜色跟随主题 */
+@media (prefers-color-scheme: dark) {
+  html:not(.dark) { color-scheme: light; }
 }
 .hide-scrollbar {
   -ms-overflow-style: none;  /* IE and Edge */
