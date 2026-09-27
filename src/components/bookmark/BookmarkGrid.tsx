@@ -8,6 +8,7 @@ import { ChevronRight, FolderOpen, Lock, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PasswordDialog } from "@/components/folder/PasswordDialog";
+import { folderPasswordHeaders } from "@/lib/utils/folder-password";
 
 interface BookmarkGridProps {
   collectionId: string;
@@ -20,6 +21,8 @@ interface BookmarkGridProps {
   searchScope?: 'all' | 'current';
   onSearchChange?: (query: string, scope: 'all' | 'current') => void;
   onFolderNavigate?: (folderId: string | null) => void;
+  /** 搜索结果中是否展示收藏路径（由后台设置控制） */
+  showSearchPath?: boolean;
 }
 
 interface Subfolder {
@@ -40,6 +43,8 @@ interface Bookmark {
   isFeatured: boolean;
   collection?: { name: string; slug: string; };
   folder?: { name: string; slug: string; };
+  /** 搜索结果附带：从根到所在文件夹的层级路径 */
+  path?: { id: string; name: string }[];
 }
 
 interface BreadcrumbItem {
@@ -126,6 +131,7 @@ export function BookmarkGrid({
   searchScope = 'all',
   onSearchChange,
   onFolderNavigate,
+  showSearchPath = true,
 }: BookmarkGridProps) {
   const [currentBookmarks, setCurrentBookmarks] = useState<Bookmark[]>([]);
   const [subfolders, setSubfolders] = useState<Subfolder[]>([]);
@@ -185,12 +191,11 @@ export function BookmarkGrid({
       // 后台静默刷新（不显示 loading）
       try {
         const password = folderId ? getVerifiedPassword(folderId) : null;
-        const passwordParam = password ? `&password=${encodeURIComponent(password)}` : '';
         const response = await fetch(
           `/api/collections/${collectionId}/bookmarks?` +
           (folderId ? `folderId=${folderId}` : '') +
-          `&page=1&pageSize=${BOOKMARK_PAGE_SIZE}` +
-          passwordParam
+          `&page=1&pageSize=${BOOKMARK_PAGE_SIZE}`,
+          { headers: folderPasswordHeaders(password) }
         );
         if (response.ok) {
           const data = await response.json();
@@ -231,14 +236,19 @@ export function BookmarkGrid({
 
     try {
       const password = folderId ? getVerifiedPassword(folderId) : null;
-      const passwordParam = password ? `&password=${encodeURIComponent(password)}` : '';
 
-      const response = await fetch(
-        `/api/collections/${collectionId}/bookmarks?` +
-        (folderId ? `folderId=${folderId}` : '') +
-        `&page=1&pageSize=${BOOKMARK_PAGE_SIZE}` +
-        passwordParam
-      );
+      // 书签内容与面包屑路径互不依赖，并行请求以缩短逐层打开的等待时间
+      const [response, pathResponse] = await Promise.all([
+        fetch(
+          `/api/collections/${collectionId}/bookmarks?` +
+          (folderId ? `folderId=${folderId}` : '') +
+          `&page=1&pageSize=${BOOKMARK_PAGE_SIZE}`,
+          { headers: folderPasswordHeaders(password) }
+        ),
+        folderId
+          ? fetch(`/api/collections/${collectionId}/folders/${folderId}/path`)
+          : Promise.resolve(null),
+      ]);
 
       if (response.status === 403) {
         const data = await response.json();
@@ -267,14 +277,11 @@ export function BookmarkGrid({
       setTotalCount(data.total || 0);
       setCurrentDataPage(1);
 
-      // 获取面包屑导航
+      // 面包屑导航（请求已与内容并行发出，此处仅解析结果）
       let breadcrumbData: BreadcrumbItem[] = [];
-      if (folderId) {
-        const pathResponse = await fetch(`/api/collections/${collectionId}/folders/${folderId}/path`);
-        if (pathResponse.ok) {
-          breadcrumbData = await pathResponse.json();
-          setBreadcrumbs(breadcrumbData);
-        }
+      if (folderId && pathResponse && pathResponse.ok) {
+        breadcrumbData = await pathResponse.json();
+        setBreadcrumbs(breadcrumbData);
       } else {
         setBreadcrumbs([]);
       }
@@ -309,12 +316,11 @@ export function BookmarkGrid({
     try {
       const nextPage = currentDataPage + 1;
       const password = currentFolderId ? getVerifiedPassword(currentFolderId) : null;
-      const passwordParam = password ? `&password=${encodeURIComponent(password)}` : '';
       const response = await fetch(
         `/api/collections/${collectionId}/bookmarks?` +
         (currentFolderId ? `folderId=${currentFolderId}` : '') +
-        `&page=${nextPage}&pageSize=${BOOKMARK_PAGE_SIZE}` +
-        passwordParam
+        `&page=${nextPage}&pageSize=${BOOKMARK_PAGE_SIZE}`,
+        { headers: folderPasswordHeaders(password) }
       );
       if (response.ok) {
         const data = await response.json();
@@ -346,18 +352,6 @@ export function BookmarkGrid({
       setTotalResults(0);
     }
   }, [searchQuery, searchScope]);
-
-  // 处理文件夹导航 - 旧版本已迁移到顶部 handleFolderNavigation
-  // 此处保留空函数体（如果需要从其他位置调用）
-  const handleFolderNavigationLegacy = useCallback((folderId: string | null) => {
-    if (!collectionSlug) return;
-    if (folderId === null) {
-      setBreadcrumbs([]);
-    }
-    if (onFolderNavigate) {
-      onFolderNavigate(folderId);
-    }
-  }, [collectionSlug, onFolderNavigate]);
 
   // 清理定时器
   useEffect(() => {
@@ -415,8 +409,8 @@ export function BookmarkGrid({
     try {
       const response = await fetch(
         `/api/collections/${collectionId}/bookmarks?` +
-        `folderId=${pendingFolderId}&password=${encodeURIComponent(password)}` +
-        `&page=1&pageSize=${BOOKMARK_PAGE_SIZE}`
+        `folderId=${pendingFolderId}&page=1&pageSize=${BOOKMARK_PAGE_SIZE}`,
+        { headers: folderPasswordHeaders(password) }
       );
       if (response.ok) {
         setVerifiedPassword(pendingFolderId, password);
@@ -574,6 +568,8 @@ export function BookmarkGrid({
                       description={bookmark.description}
                       icon={bookmark.icon}
                       isFeatured={bookmark.isFeatured}
+                      collection={showSearchPath ? bookmark.collection : undefined}
+                      folderPath={showSearchPath ? (bookmark.path || []) : undefined}
                     />
                   ))}
                 </div>

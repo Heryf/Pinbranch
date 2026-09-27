@@ -127,20 +127,11 @@ export default function BookmarksPage() {
         ...(currentFolderId ? { folderId: currentFolderId } : {})
       });
       
-      console.log("Fetching bookmarks with params:", {
-        collectionId,
-        sortField,
-        sortOrder,
-        currentFolderId,
-        url: `/api/admin/collections/${collectionId}/bookmarks?${queryParams}`
-      });
-
       const response = await fetch(
         `/api/admin/collections/${collectionId}/bookmarks?${queryParams}`,
         { cache: 'no-store' }
       );
       const data = await response.json();
-      console.log("Received bookmarks data:", data);
       
       // 确保设置正确的数据结构
       setBookmarks({
@@ -183,7 +174,6 @@ export default function BookmarksPage() {
     setSortOrder(order);
     
     if (selectedCollectionId) {
-      console.log("Fetching bookmarks with new sort:", { field, order, selectedCollectionId });
       await fetchBookmarks(selectedCollectionId);
     }
   };
@@ -194,16 +184,12 @@ export default function BookmarksPage() {
       setIsNavigating(true);
       setError(null);
 
-      // 获取目标文件夹的路径
-      const pathResponse = await fetch(`/api/collections/${selectedCollectionId}/folders/${folderId}/path`, { cache: 'no-store' });
-      const pathData = await pathResponse.json();
-      
-      // 更新状态
-      setCurrentFolderId(folderId);
-      setFolderPath(pathData);
-
-      // 获取新文件夹的内容
-      const [bookmarksResponse, foldersResponse] = await Promise.all([
+      // 路径、书签、子文件夹三者互不依赖，并行请求以节省往返耗时
+      const [pathResponse, bookmarksResponse, foldersResponse] = await Promise.all([
+        fetch(
+          `/api/collections/${selectedCollectionId}/folders/${folderId}/path`,
+          { cache: 'no-store' }
+        ),
         fetch(
           `/api/collections/${selectedCollectionId}/bookmarks?` +
           `sortField=${sortField}&sortOrder=${sortOrder}&folderId=${folderId}`,
@@ -212,14 +198,18 @@ export default function BookmarksPage() {
         fetch(
           `/api/collections/${selectedCollectionId}/folders?parentId=${folderId}`,
           { cache: 'no-store' }
-        )
+        ),
       ]);
 
-      const [bookmarksData, foldersData] = await Promise.all([
+      const [pathData, bookmarksData, foldersData] = await Promise.all([
+        pathResponse.json(),
         bookmarksResponse.json(),
-        foldersResponse.json()
+        foldersResponse.json(),
       ]);
 
+      // 更新状态
+      setCurrentFolderId(folderId);
+      setFolderPath(pathData);
       setBookmarks(bookmarksData);
       setFolders(foldersData);
     } catch (error) {
@@ -532,10 +522,33 @@ export default function BookmarksPage() {
           open={isCreateFolderDialogOpen}
           onOpenChange={setIsCreateFolderDialogOpen}
           collectionId={selectedCollectionId}
-          onSuccess={() => {
-            if (selectedCollectionId) {
-              fetchFolders(selectedCollectionId);
+          currentFolderId={currentFolderId}
+          onSuccess={(created) => {
+            if (!selectedCollectionId) return;
+
+            // 乐观更新：立即把新文件夹插入列表，无需等待接口往返
+            if (created) {
+              const now = new Date().toISOString();
+              const optimisticFolder: Folder = {
+                id: created.id,
+                name: created.name,
+                icon: created.icon,
+                isPublic: created.isPublic,
+                sortOrder: created.sortOrder,
+                parentId: created.parentId,
+                createdAt: now,
+                updatedAt: now,
+              };
+              // 仅当新文件夹确实位于当前层级时才插入当前列表
+              if (optimisticFolder.parentId === (currentFolderId ?? null)) {
+                setFolders((prev) => [...prev, optimisticFolder]);
+              }
+              setAllFolders((prev) => [...prev, optimisticFolder]);
             }
+
+            // 后台再与服务端对齐（若接口异常，以服务端返回为准）
+            fetchFolders(selectedCollectionId);
+            fetchAllFolders(selectedCollectionId);
           }}
         />
       </main>
