@@ -48,8 +48,6 @@ export const generateMetadata = async (
       });
     } 
 
-    // console.log(settings)
-
     settings = settings.length > 0 ? settings : defaultSettings.filter((setting) =>
       keys.includes(setting.key)
     );

@@ -104,8 +104,6 @@ export default function SeoSettingsPage() {
             throw new Error(errorData.error || "保存失败");
           }
           return response.json();
-        }).then(result => {
-          console.log("Save success:", result); // 调试日志
         })
       );
 

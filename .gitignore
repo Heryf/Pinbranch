@@ -47,3 +47,8 @@ next-env.d.ts
 
 # 操作系统文件
 Thumbs.db
+
+# 本地工具 / 临时产物
+.workbuddy/
+build-log.txt
+*.log

@@ -15,8 +15,6 @@ export async function getSettingImages(settingKey: string) {
       }
     });
 
-    // console.log('setting', setting);
-
     if (!setting) {
       return { success: false, error: 'Could not find the corresponding setting item' };
     }
