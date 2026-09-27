@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -20,12 +20,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Lock } from "lucide-react";
+import {
+  buildFolderOptions,
+  getDescendantIds,
+  getFolderDepth,
+  getSubtreeHeight,
+  MAX_FOLDER_DEPTH,
+} from "@/lib/utils/folder-tree";
 
 interface Folder {
   id: string;
   name: string;
   icon?: string;
-  isPublic: boolean;
+  isPublic?: boolean;
   password?: string;
   sortOrder: number;
   parentId?: string | null;
@@ -48,7 +55,7 @@ export function EditFolderDialog({
 }: EditFolderDialogProps) {
   const [loading, setLoading] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
-  
+
   const initialFormData = {
     name: "",
     icon: "",
@@ -60,20 +67,22 @@ export function EditFolderDialog({
 
   const [formData, setFormData] = useState(initialFormData);
 
+  // 打开对话框时加载该合集的全部文件夹（含所有层级），供父文件夹选择
   useEffect(() => {
-    if (collectionId) {
+    if (collectionId && open) {
       fetchFolders();
     }
-  }, [collectionId]);
+  }, [collectionId, open]);
 
   useEffect(() => {
     if (folder && open) {
       // 数据库中 isPublic=true 表示公开；isPublic=false 表示私密
       // 前端 UI：isPrivate=true 表示启用密码保护（对应 isPublic=false）
+      // 注意：isPublic 缺失时按「公开」处理，避免开关被误置为开启
       setFormData({
         name: folder.name || "",
         icon: folder.icon || "",
-        isPrivate: !folder.isPublic,
+        isPrivate: folder.isPublic === false,
         password: folder.password || "",
         sortOrder: typeof folder.sortOrder === 'number' ? folder.sortOrder : 0,
         parentId: folder.parentId || "root",
@@ -83,40 +92,81 @@ export function EditFolderDialog({
 
   const fetchFolders = async () => {
     try {
-      const response = await fetch(`/api/collections/${collectionId}/folders`);
+      const response = await fetch(
+        `/api/collections/${collectionId}/folders?all=true`,
+        { cache: 'no-store' }
+      );
       const data = await response.json();
-      setFolders(data.filter((f: Folder) => f.id !== folder.id));
+      setFolders(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("Failed to get folders:", error);
+      setFolders([]);
     }
   };
 
+  // 父文件夹选项：排除「自身 + 全部后代」，避免形成循环引用
+  const folderOptions = useMemo(() => {
+    if (!folder?.id) return [];
+    const excludeIds = new Set<string>([
+      folder.id,
+      ...getDescendantIds(folders, folder.id),
+    ]);
+    return buildFolderOptions(folders, excludeIds);
+  }, [folders, folder]);
+
+  // 目标父级深度（根目录 = 0）
+  const parentDepth = useMemo(() => {
+    if (formData.parentId === "root") return 0;
+    return getFolderDepth(folders, formData.parentId);
+  }, [folders, formData.parentId]);
+
+  // 被移动子树的高度（自身算 1 层），用于判断搬过去之后会不会超限
+  const subtreeHeight = useMemo(() => {
+    if (!folder?.id) return 1;
+    return getSubtreeHeight(folders, folder.id);
+  }, [folders, folder]);
+
+  const deepestAfterMove = parentDepth + subtreeHeight;
+  const depthExceeded = deepestAfterMove > MAX_FOLDER_DEPTH;
+
+  // 接口出于安全考虑不返回密码明文，用「当前是否私密」推断是否已设置过密码
+  const hadPassword = folder?.isPublic === false;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (depthExceeded) return;
     setLoading(true);
 
     try {
       // 当启用私密访问时，isPublic=false；否则 isPublic=true
       const isPublic = !formData.isPrivate;
-      // 当关闭私密访问时，清除密码
-      const password = formData.isPrivate ? formData.password : null;
+
+      const payload: Record<string, unknown> = {
+        name: formData.name,
+        icon: formData.icon,
+        isPublic,
+        sortOrder: formData.sortOrder,
+        parentId: formData.parentId === "root" ? null : formData.parentId,
+      };
+
+      if (!formData.isPrivate) {
+        // 关闭私密访问：清空密码
+        payload.password = null;
+      } else if (formData.password) {
+        // 仅在用户实际输入新密码时才提交，避免把已有密码误清空
+        payload.password = formData.password;
+      }
+      // 私密且未输入新密码 → 不传 password 字段，后端保持原值不变
 
       const response = await fetch(`/api/folders/${folder.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: formData.name,
-          icon: formData.icon,
-          isPublic,
-          password,
-          sortOrder: formData.sortOrder,
-          parentId: formData.parentId === "root" ? null : formData.parentId,
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.message || `更新文件夹失败: ${response.status}`);
+        throw new Error(errorData.error || `更新文件夹失败: ${response.status}`);
       }
 
       onOpenChange(false);
@@ -205,10 +255,10 @@ export function EditFolderDialog({
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, password: e.target.value }))
                 }
-                placeholder={folder.password ? "已设置密码，留空保持不变" : "设置访问密码"}
+                placeholder={hadPassword ? "已设置密码，留空保持不变" : "设置访问密码"}
               />
               <p className="text-xs text-muted-foreground">
-                {folder.password ? "留空则保持原有密码不变" : "设置密码后，访问该文件夹需输入密码验证"}
+                {hadPassword ? "留空则保持原有密码不变" : "设置密码后，访问该文件夹需输入密码验证"}
               </p>
             </div>
           )}
@@ -226,13 +276,24 @@ export function EditFolderDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="root">根目录</SelectItem>
-                {folders.map((f) => (
-                  <SelectItem key={f.id} value={f.id}>
-                    {f.name}
+                {folderOptions.map((option) => (
+                  <SelectItem
+                    key={option.id}
+                    value={option.id}
+                    disabled={option.atLimit}
+                  >
+                    {option.label}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">
+              {depthExceeded
+                ? `移动后最深层级将达到第 ${deepestAfterMove} 层，超出上限（最多 ${MAX_FOLDER_DEPTH} 层）`
+                : subtreeHeight > 1
+                  ? `移动后该文件夹位于第 ${parentDepth + 1} 层，其子层级最深第 ${deepestAfterMove} 层（上限 ${MAX_FOLDER_DEPTH} 层）`
+                  : `移动后该文件夹位于第 ${parentDepth + 1} 层（最多 ${MAX_FOLDER_DEPTH} 层）`}
+            </p>
           </div>
 
           <div className="flex justify-end gap-2">
@@ -243,7 +304,7 @@ export function EditFolderDialog({
             >
               取消
             </Button>
-            <Button type="submit" disabled={loading}>
+            <Button type="submit" disabled={loading || depthExceeded}>
               {loading ? "保存中..." : "保存"}
             </Button>
           </div>

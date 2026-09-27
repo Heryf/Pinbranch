@@ -3,6 +3,12 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { revalidateTag } from "next/cache";
+import {
+  getDescendantIds,
+  getFolderDepth,
+  getSubtreeHeight,
+  MAX_FOLDER_DEPTH,
+} from "@/lib/utils/folder-tree";
 
 export async function DELETE(
   request: Request,
@@ -60,6 +66,48 @@ export async function PATCH(
 
     const password = data.password === "" || data.password === null ? null : data.password;
 
+    // 移动文件夹时的安全校验：防止形成循环引用 + 防止超出层级上限
+    if (data.parentId) {
+      if (data.parentId === params.id) {
+        return NextResponse.json(
+          { error: "不能将文件夹移动到它自己下面" },
+          { status: 400 }
+        );
+      }
+
+      // 一次取出该合集的全部文件夹，用于内存中做树结构校验
+      const collectionFolders = await prisma.folder.findMany({
+        where: { collectionId: folder.collectionId },
+        select: { id: true, parentId: true },
+      });
+
+      if (!collectionFolders.some((f) => f.id === data.parentId)) {
+        return NextResponse.json(
+          { error: "目标父文件夹不存在或不属于该合集" },
+          { status: 400 }
+        );
+      }
+
+      // 禁止移动到自己的子孙节点下（否则会形成环，递归渲染时会导致栈溢出）
+      if (getDescendantIds(collectionFolders, params.id).has(data.parentId)) {
+        return NextResponse.json(
+          { error: "不能将文件夹移动到它自己的子文件夹下" },
+          { status: 400 }
+        );
+      }
+
+      const targetDepth = getFolderDepth(collectionFolders, data.parentId);
+      const subtreeHeight = getSubtreeHeight(collectionFolders, params.id);
+      if (targetDepth + subtreeHeight > MAX_FOLDER_DEPTH) {
+        return NextResponse.json(
+          {
+            error: `移动后最深层级将达到第 ${targetDepth + subtreeHeight} 层，超出上限（最多 ${MAX_FOLDER_DEPTH} 层）`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const updatedFolder = await prisma.folder.update({
       where: { id: params.id },
       data: {
@@ -77,7 +125,12 @@ export async function PATCH(
     revalidateTag('collections');
     revalidateTag('all-folders-tree');
 
-    return NextResponse.json(updatedFolder);
+    // 安全：响应中不回传密码明文
+    const { password: _password, ...safeFolder } = updatedFolder;
+    return NextResponse.json({
+      ...safeFolder,
+      isPrivate: !updatedFolder.isPublic && !!updatedFolder.password,
+    });
   } catch (error) {
     console.error("Update folder failed:", error);
     return NextResponse.json({ error: "Update folder failed" }, { status: 500 });

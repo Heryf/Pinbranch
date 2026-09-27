@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useId, memo } from "react";
-import { Folder, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
+import { isSafeImageUrl } from "@/lib/utils/url";
 
 interface FolderCardProps {
   name: string;
@@ -21,8 +22,13 @@ function FolderCardInner({
   onClick,
 }: FolderCardProps) {
   const [isHovered, setIsHovered] = useState(false);
+  // 记录加载失败的图标地址：地址变化后会自动重试，避免一次失败永久回退
+  const [failedIconUrl, setFailedIconUrl] = useState<string | null>(null);
   // 生成唯一的 SVG id，避免多个 FolderCard 之间的渐变定义冲突
   const uniqueId = useId().replace(/:/g, "_");
+
+  // 仅当图标地址合法且未加载失败时，才用自定义图标替换默认文件夹图形
+  const canUseIcon = isSafeImageUrl(icon) && failedIconUrl !== icon;
 
   // 格式化计数显示
   const getCountText = () => {
@@ -45,8 +51,23 @@ function FolderCardInner({
       onMouseLeave={() => setIsHovered(false)}
       className="group flex flex-col items-center gap-3 w-full text-left transition-all duration-300 ease-out"
     >
-      {/* 文件夹图标 - 精致SVG设计 */}
+      {/* 文件夹图标：优先使用自定义图标，否则回退到内置 SVG */}
       <div className="relative w-full aspect-[4/3] max-w-[140px]">
+        {canUseIcon ? (
+          <div className="absolute inset-0 flex items-center justify-center">
+            {/* 使用原生 img 替代 next/image，避免 Vercel 图片优化配额消耗 */}
+            <img
+              src={icon}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setFailedIconUrl(icon ?? null)}
+              className="h-16 w-16 object-contain rounded-xl transition-transform duration-300 ease-out"
+              style={{ transform: isHovered ? "scale(1.08)" : "scale(1)" }}
+            />
+          </div>
+        ) : (
         <svg
           viewBox="0 0 140 100"
           className="w-full h-full drop-shadow-md transition-all duration-300"
@@ -244,6 +265,7 @@ function FolderCardInner({
             />
           </g>
         </svg>
+        )}
       </div>
 
       {/* 文件夹名称和统计 */}

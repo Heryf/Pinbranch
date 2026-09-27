@@ -75,6 +75,7 @@ interface Folder {
   updatedAt: string;
   sortOrder: number;
   parentId: string | null;
+  isPublic?: boolean;
 }
 
 interface BookmarkDataTableProps {
@@ -111,6 +112,11 @@ type TableItem = {
   viewCount?: number;
   collectionId: string;
   folderId?: string | null;
+  /** 仅文件夹使用：用于编辑对话框回显公开/私密状态 */
+  isPublic?: boolean;
+  /** 仅文件夹使用：排序号与父级，用于编辑对话框回显 */
+  sortOrder?: number;
+  parentId?: string | null;
 };
 
 type BatchStatus = { type: "success" | "error"; message: string } | null;
@@ -149,6 +155,7 @@ export function BookmarkDataTable({
       sortOrder: folder.sortOrder,
       parentId: folder.parentId,
       icon: folder.icon,
+      isPublic: folder.isPublic,
       createdAt: folder.createdAt,
       updatedAt: folder.updatedAt,
       collectionId,
