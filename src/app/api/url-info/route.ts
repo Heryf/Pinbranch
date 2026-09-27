@@ -1,17 +1,28 @@
 import { NextResponse } from "next/server";
 import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { safeFetch } from "@/lib/utils/ssrf";
 
+export const runtime = 'nodejs';
+
+const USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36';
+
+/**
+ * 探测图标地址是否可访问。
+ * 走 safeFetch：每一跳都会重新做 SSRF 校验，
+ * 防止「外链 302 跳到内网」绕过。
+ */
 async function checkUrl(url: string) {
   try {
-    const response = await fetch(url, {
+    const response = await safeFetch(url, {
       method: 'HEAD',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-      }
+      headers: { 'User-Agent': USER_AGENT },
     });
     return response.ok;
-  } catch (error) {
+  } catch {
     return false;
   }
 }
@@ -38,8 +49,8 @@ async function getIconUrl(domain: string, $?: CheerioAPI): Promise<string> {
           if (await checkUrl(absoluteUrl)) {
             return absoluteUrl;
           }
-        } catch (error) {
-          console.error('Error processing icon URL:', error);
+        } catch {
+          // 忽略无法解析的图标链接，继续尝试下一个
         }
       }
     }
@@ -89,8 +100,8 @@ async function getAllIcons(domain: string, $?: CheerioAPI): Promise<string[]> {
           if (await checkUrl(absoluteUrl)) {
             icons.push(absoluteUrl);
           }
-        } catch (error) {
-          console.error('Error processing icon URL:', error);
+        } catch {
+          // 忽略无法解析的图标链接
         }
       }
     }
@@ -114,28 +125,39 @@ async function getAllIcons(domain: string, $?: CheerioAPI): Promise<string[]> {
 
 export async function POST(request: Request) {
   try {
+    // 安全：本接口会让服务端去抓取任意网页，属于高风险能力。
+    // 仅登录管理员可用（前端"新建书签"按钮也只在登录后渲染）。
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { url } = await request.json();
 
     if (!url) {
       return NextResponse.json({ error: "Please enter a URL" }, { status: 400 });
     }
 
+    let parsedUrl: URL;
     try {
-      new URL(url);
+      parsedUrl = new URL(url);
     } catch {
       return NextResponse.json({ error: "Invalid URL format" }, { status: 400 });
     }
 
-    const domain = new URL(url).hostname;
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      return NextResponse.json({ error: "仅支持 http / https 链接" }, { status: 400 });
+    }
+
+    const domain = parsedUrl.hostname;
 
     try {
-      const response = await fetch(url, {
+      const response = await safeFetch(url, {
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+          'User-Agent': USER_AGENT,
           'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
           'Accept-Language': 'en-US,en;q=0.5',
         },
-        redirect: 'follow',
       });
 
       if (!response.ok) {
@@ -156,15 +178,15 @@ export async function POST(request: Request) {
       const $ = cheerio.load(html);
 
       // 获取标题
-      let title = $("title").text() || 
-                 $('meta[property="og:title"]').attr("content") || 
-                 $('meta[name="twitter:title"]').attr("content") || 
+      const title = $("title").text() ||
+                 $('meta[property="og:title"]').attr("content") ||
+                 $('meta[name="twitter:title"]').attr("content") ||
                  domain;
 
       // 获取描述
-      let description = $('meta[name="description"]').attr("content") || 
-                       $('meta[property="og:description"]').attr("content") || 
-                       $('meta[name="twitter:description"]').attr("content") || 
+      const description = $('meta[name="description"]').attr("content") ||
+                       $('meta[property="og:description"]').attr("content") ||
+                       $('meta[name="twitter:description"]').attr("content") ||
                        "";
 
       // 修改返回数据，包含所有图标
@@ -176,7 +198,12 @@ export async function POST(request: Request) {
       });
 
     } catch (error) {
-      console.error("Fetch error:", error);
+      // SSRF 拦截属于明确拒绝，不应伪装成"抓取失败"后继续用域名猜图标
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('内网') || message.includes('仅支持') || message.includes('重定向次数过多')) {
+        return NextResponse.json({ error: message }, { status: 400 });
+      }
+
       // 如果获取失败，至少返回域名作为标题
       return NextResponse.json({
         title: domain,
@@ -193,4 +220,4 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
-} 
+}

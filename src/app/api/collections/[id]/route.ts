@@ -14,8 +14,23 @@ export async function PATCH(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { name, ...restData } = await request.json();
+    const body = await request.json();
+    const { name } = body;
     const slug = name ? name.toLowerCase().replace(/\s+/g, '-') : undefined;
+
+    // 安全：白名单字段，防止「批量赋值」攻击。
+    // 原先的 `...restData` 会把请求体里任意字段直接写进数据库
+    // （例如 viewCount、createdAt，甚至尝试篡改 id / 关联关系）。
+    const data: Prisma.CollectionUpdateInput = {};
+    if (name !== undefined) data.name = name;
+    if (slug !== undefined) data.slug = slug;
+    if (body.description !== undefined) data.description = body.description;
+    if (body.icon !== undefined) data.icon = body.icon;
+    if (body.isPublic !== undefined) data.isPublic = Boolean(body.isPublic);
+    if (body.password !== undefined) data.password = body.password;
+    if (body.sortOrder !== undefined) data.sortOrder = Number(body.sortOrder);
+    if (body.viewStyle !== undefined) data.viewStyle = String(body.viewStyle);
+    if (body.sortStyle !== undefined) data.sortStyle = String(body.sortStyle);
 
     // Check if name or slug already exists (case-insensitive)
     if (name) {
@@ -49,19 +64,27 @@ export async function PATCH(
       }
     }
 
+    if (Object.keys(data).length === 0) {
+      return NextResponse.json(
+        { error: "没有可更新的字段" },
+        { status: 400 }
+      );
+    }
+
     // Update collection with new slug
     const collection = await prisma.collection.update({
       where: {
         id: params.id,
       },
-      data: {
-        name,
-        slug,
-        ...restData
-      },
+      data,
     });
 
-    return NextResponse.json(collection);
+    // 安全：不回传密码明文
+    const { password: _password, ...safeCollection } = collection;
+    return NextResponse.json({
+      ...safeCollection,
+      isPrivate: !collection.isPublic && !!collection.password,
+    });
   } catch (error) {
     console.error("Update collection error:", error);
     if (error instanceof Prisma.PrismaClientKnownRequestError) {

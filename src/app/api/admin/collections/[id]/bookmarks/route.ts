@@ -1,37 +1,38 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
-import { Folder, Bookmark } from "@prisma/client";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 
-// 定义返回数据的类型
-interface FolderWithItems extends Folder {
-  items: Array<(Folder | Bookmark) & { type: 'folder' | 'bookmark' }>;
-}
+/** 允许排序的字段白名单，避免用户传入任意键名触发 Prisma 报错或探测数据结构 */
+const SORTABLE_FIELDS = new Set([
+  "sortOrder",
+  "title",
+  "url",
+  "createdAt",
+  "updatedAt",
+  "viewCount",
+  "isFeatured",
+]);
 
 export async function GET(
   request: Request,
   { params }: { params: { id: string } }
 ) {
   try {
+    // 安全：这是后台数据接口，会返回私密文件夹内的书签，必须鉴权。
+    // 此前该接口完全开放，任何人拿到 collectionId 即可拖走全部书签数据。
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const id = params.id;
     const folderId = searchParams.get("folderId");
-    const sortField = searchParams.get("sortField") || "sortOrder";
-    const sortOrder = searchParams.get("sortOrder") || "asc";
+    const sortFieldRaw = searchParams.get("sortField") || "sortOrder";
+    const sortField = SORTABLE_FIELDS.has(sortFieldRaw) ? sortFieldRaw : "sortOrder";
+    const sortOrder = searchParams.get("sortOrder") === "desc" ? "desc" : "asc";
 
-    // 打印详细的查询条件
-    console.log("Query conditions:", {
-      collectionId: id,
-      folderId: folderId || null
-    });
-
-    // 先检查该集合下是否有书签（不带 folderId 条件）
-    const totalBookmarks = await prisma.bookmark.count({
-      where: {
-        collectionId: id,
-      }
-    });
-
-    console.log("Total bookmarks in collection:", totalBookmarks);
 
     // 获取书签，修改查询条件
     const currentBookmarks = await prisma.bookmark.findMany({
@@ -58,12 +59,6 @@ export async function GET(
       },
     });
 
-    // 打印查询结果
-    console.log("Query results:", {
-      totalFound: currentBookmarks.length,
-      bookmarks: currentBookmarks
-    });
-
     // 获取子文件夹
     const subfolders = await prisma.folder.findMany({
       where: {
@@ -75,11 +70,16 @@ export async function GET(
       }
     });
 
-    console.log("Subfolders found:", subfolders.length);
+    // 安全：不外泄文件夹密码明文，只给出 isPrivate 标记
+    const safeSubfolders = subfolders.map((folder) => ({
+      ...folder,
+      password: undefined,
+      isPrivate: !folder.isPublic && !!folder.password,
+    }));
 
     return NextResponse.json({
       currentBookmarks,
-      subfolders,
+      subfolders: safeSubfolders,
     });
 
   } catch (error) {

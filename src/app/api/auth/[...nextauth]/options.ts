@@ -12,8 +12,19 @@ declare module "next-auth" {
   }
 }
 
+// 安全：禁止硬编码回退密钥。
+// 原先的 `process.env.NEXTAUTH_SECRET || "固定字符串"` 会让任何人
+// 用源码里公开的密钥伪造出合法的管理员 JWT，是最高危的漏洞之一。
+// 未配置时直接拒绝启动，强制部署方设置环境变量（openssl rand -base64 32）。
+const authSecret = process.env.NEXTAUTH_SECRET;
+if (!authSecret) {
+  throw new Error(
+    "NEXTAUTH_SECRET 未配置：请在环境变量中设置高强度随机字符串后再启动服务（例如 `openssl rand -base64 32`）。"
+  );
+}
+
 export const authOptions: NextAuthOptions = {
-  secret: process.env.NEXTAUTH_SECRET || "QmJBzzN86SFfUw4MNRg6e3AngucQZhjMP/sOfvqeP6M=",
+  secret: authSecret,
   providers: [
     CredentialsProvider({
       name: "Email Password",

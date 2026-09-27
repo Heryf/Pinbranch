@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { updateSettingsWithDefaults } from '@/actions/init-settings';
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 
 
 // 增加超时时间到最大值
@@ -8,6 +10,13 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
+    // 安全：该接口会写库（补齐默认设置、写入默认图片二进制），
+    // 必须鉴权。它由登录成功后的前端代码调用，此时会话 Cookie 已下发。
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     // 调用初始化设置的服务器操作
     await updateSettingsWithDefaults();
 

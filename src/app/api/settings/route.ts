@@ -2,12 +2,22 @@ import { prisma } from '@/lib/prisma';
 import { NextResponse } from 'next/server';
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { defaultSettings } from '@/lib/defaultSettings';
 
 
 export const runtime = 'nodejs';
-// 增加超时时间到最大值
-export const maxDuration = 60; // Vercel Hobby 允许的最大时间是 60 秒
 export const dynamic = 'force-dynamic';
+
+/** 允许写入的设置项白名单，避免请求体塞入任意 key 污染数据库 */
+const ALLOWED_SETTING_KEYS = new Set(defaultSettings.map((setting) => setting.key));
+/** 允许的设置分组 */
+const ALLOWED_GROUPS = new Set(['basic', 'seo', 'feature', 'analytics']);
+/**
+ * 会被直接拼进 <script> 的统计 ID（见 components/analytics/Analytics.tsx 与
+ * @next/third-parties 的 GoogleAnalytics）。只保留字母 / 数字 / 连字符，
+ * 防止后台误填或恶意构造出 `";alert(1);//` 这类存储型 XSS。
+ */
+const SCRIPT_INJECTED_ID_KEYS = new Set(['googleAnalyticsId', 'clarityId']);
 
 export async function GET(request: Request) {
   try {
@@ -27,10 +37,20 @@ export async function GET(request: Request) {
     }, {});
 
 
-    // 合并默认值和数据库值
+    // 以 defaultSettings 作为兜底（按 group 过滤），再用数据库值覆盖，
+    // 避免未初始化的设置项缺失，同时不再硬编码覆盖 enableSearch
+    // （此前硬编码会导致后台无法真正关闭搜索功能）
+    const defaults = defaultSettings.reduce((acc: Record<string, string>, setting) => {
+      if (!group || setting.group === group) {
+        acc[setting.key] = String(setting.value ?? '');
+      }
+      return acc;
+    }, {} as Record<string, string>);
+
+    // 合并默认值和数据库值（数据库值优先）
     const result = {
+      ...defaults,
       ...formattedSettings,
-      enableSearch: true
     };
 
     // 显式设置 no-store 缓存头，防止浏览器 / Vercel CDN 缓存旧数据
@@ -57,7 +77,12 @@ export async function POST(request: Request) {
     }
 
     const data = await request.json();
-    // console.log('接收到的数据:', data);
+
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return NextResponse.json({ error: 'Invalid settings payload' }, { status: 400 });
+    }
+
+    const targetGroup = ALLOWED_GROUPS.has(data.group) ? data.group : 'basic';
 
     try {
       const updatedSettings = [];
@@ -65,6 +90,23 @@ export async function POST(request: Request) {
       for (const [key, value] of Object.entries(data)) {
         // 跳过非设置字段（如 group 等辅助字段）
         if (key === 'group') continue;
+
+        // 安全：只允许写入 defaultSettings 中声明过的键，防止任意键值注入
+        if (!ALLOWED_SETTING_KEYS.has(key)) {
+          continue;
+        }
+
+        // 值统一为字符串，避免对象 / 数组造成意料外的序列化结果
+        const rawValue =
+          value === null || value === undefined
+            ? ''
+            : typeof value === 'object'
+              ? JSON.stringify(value)
+              : String(value);
+
+        const normalizedValue = SCRIPT_INJECTED_ID_KEYS.has(key)
+          ? rawValue.replace(/[^A-Za-z0-9-]/g, '')
+          : rawValue;
 
         const existingSetting = await prisma.siteSetting.findUnique({
           where: { key }
@@ -74,7 +116,7 @@ export async function POST(request: Request) {
           const updated = await prisma.siteSetting.update({
             where: { key },
             data: {
-              value: String(value)
+              value: normalizedValue
             }
           });
           updatedSettings.push(updated);
@@ -83,9 +125,9 @@ export async function POST(request: Request) {
           const created = await prisma.siteSetting.create({
             data: {
               key,
-              value: String(value),
+              value: normalizedValue,
               type: 'string',
-              group: (data as any).group || 'basic',
+              group: targetGroup,
             }
           });
           updatedSettings.push(created);

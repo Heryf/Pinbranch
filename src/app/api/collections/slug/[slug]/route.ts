@@ -22,7 +22,12 @@ export async function GET(
       );
     }
 
-    return NextResponse.json(collection);
+    // 安全：不回传密码明文
+    const { password, ...safeCollection } = collection;
+    return NextResponse.json({
+      ...safeCollection,
+      isPrivate: !collection.isPublic && !!password,
+    });
   } catch (error) {
     console.error("Failed to get collection:", error);
     return NextResponse.json(

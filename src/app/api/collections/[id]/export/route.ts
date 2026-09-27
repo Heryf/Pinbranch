@@ -111,7 +111,7 @@ export async function GET(
 ) {
   try {
     const session = await getServerSession(authOptions);
-    console.log('session', session);
+    // 注意：禁止打印 session / token，避免凭据被写入服务端日志
     if (!session?.user?.email) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

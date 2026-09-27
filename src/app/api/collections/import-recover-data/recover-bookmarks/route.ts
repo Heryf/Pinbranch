@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ExportedBookmark } from "../../[id]/export/route";
 import pLimit from "p-limit";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -10,9 +12,19 @@ export async function POST(
   request: Request,
 ) {
   try {
+    // 安全：该接口会批量创建书签，必须鉴权
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     // Parse imported data
     const { bookmarks, collectionId, folderMap } = await request.json();
-    
+
+    if (!Array.isArray(bookmarks)) {
+      return NextResponse.json({ error: "bookmarks 必须是数组" }, { status: 400 });
+    }
+
 
     // Set concurrency limit, for example, process 5 bookmarks simultaneously
     const limit = pLimit(10);

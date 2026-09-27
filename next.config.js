@@ -22,7 +22,14 @@ const nextConfig = {
     // 启用图片优化缓存（24小时），仅影响 next/image 组件（sidebar logo 等少量图片）
     // BookmarkCard 已改用原生 <img>，不受此限制
     minimumCacheTTL: 86400,
+    // 站点 logo 允许配置任意远程地址，因此必须放开 SVG。
+    // 但 SVG 可以内嵌脚本，若被渲染成同源文档就是存储型 XSS。
+    // 下面两项是 Next.js 官方推荐的配套缓解措施：
+    //   - contentDispositionType: attachment  → 强制下载，不在页面内联渲染
+    //   - contentSecurityPolicy: sandbox      → 即使被渲染也禁用脚本
     dangerouslyAllowSVG: true,
+    contentDispositionType: 'attachment',
+    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
   },
   experimental: {
     missingSuspenseWithCSRBailout: false,

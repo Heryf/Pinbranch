@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import pLimit from "p-limit";
 import { prisma } from "@/lib/prisma";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -18,8 +20,19 @@ interface FlattenedBookmarkItem {
 
 export async function POST(request: NextRequest) {
   try {
+    // 安全：导入会批量写库，必须鉴权。
+    // 此前任何匿名访客都能调用它创建/污染合集与书签数据。
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { name, description, bookmarks, collectionId, folderMap } =
       await request.json();
+
+    if (!Array.isArray(bookmarks)) {
+      return NextResponse.json({ error: "bookmarks 必须是数组" }, { status: 400 });
+    }
 
     let targetCollection;
     let insideFolderMap: { [key: string]: string }[] = folderMap || [];

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import pLimit from "p-limit";
 import { ExportedFolder } from "../../[id]/export/route";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -10,8 +12,18 @@ export async function POST(
   request: Request
 ) {
   try {
+    // 安全：该接口会批量创建合集与文件夹，必须鉴权
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { name, description, folders, collectionId, folderMap } =
       await request.json();
+
+    if (!Array.isArray(folders)) {
+      return NextResponse.json({ error: "folders 必须是数组" }, { status: 400 });
+    }
 
     let targetCollection;
     let insideFolderMap: { [key: string]: string }[] = folderMap || [];

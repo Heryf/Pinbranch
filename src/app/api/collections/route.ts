@@ -6,14 +6,18 @@ import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 
 export async function GET(request: Request) {
   try {
+    const session = await getServerSession(authOptions);
+    const isAuthenticated = !!session?.user;
+
     const { searchParams } = new URL(request.url);
     const publicOnly = searchParams.get('publicOnly') === 'true';
-    
-    // Retrieve collections list, optionally filtering for public collections
+
+    // 安全：未登录访客一律只能看到公开合集。
+    // 原实现只在显式传 publicOnly=true 时才过滤，且响应里直接
+    // `...collection` 展开整行 —— 匿名请求 /api/collections
+    // 即可拿到所有私密合集（含密码明文）。
     const collections = await prisma.collection.findMany({
-      where: publicOnly ? {
-        isPublic: true
-      } : undefined,
+      where: !isAuthenticated || publicOnly ? { isPublic: true } : undefined,
       orderBy: {
         sortOrder: "asc"
       }
@@ -38,11 +42,15 @@ export async function GET(request: Request) {
       );
     }
 
-    // 组装结果
-    const collectionsWithBookmarkCount = collections.map(collection => ({
-      ...collection,
-      totalBookmarks: bookmarkCountMap.get(collection.id) || 0
-    }));
+    // 组装结果（安全：绝不回传密码明文，只给出 isPrivate 标记）
+    const collectionsWithBookmarkCount = collections.map(collection => {
+      const { password, ...safeCollection } = collection;
+      return {
+        ...safeCollection,
+        isPrivate: !collection.isPublic && !!password,
+        totalBookmarks: bookmarkCountMap.get(collection.id) || 0,
+      };
+    });
 
     return NextResponse.json(collectionsWithBookmarkCount);
   } catch (error) {
