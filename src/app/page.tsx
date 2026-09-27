@@ -37,6 +37,7 @@ function SearchParamsComponent() {
   const [searchScope, setSearchScope] = useState<'all' | 'current'>('all');
   const [currentEngine, setCurrentEngine] = useState("书签");
   const [enableSearch, setEnableSearch] = useState(true);
+  const [showSearchPath, setShowSearchPath] = useState(true);
 
   // collections 数据预加载（首次挂载执行一次，永久缓存到 state）
   const collectionsLoadedRef = useRef(false);
@@ -75,6 +76,9 @@ function SearchParamsComponent() {
   useEffect(() => {
     if (featureSettings?.enableSearch !== undefined) {
       setEnableSearch(featureSettings.enableSearch === 'true' || featureSettings.enableSearch === true);
+    }
+    if (featureSettings?.showSearchPath !== undefined) {
+      setShowSearchPath(featureSettings.showSearchPath === 'true' || featureSettings.showSearchPath === true);
     }
   }, [featureSettings]);
 
@@ -246,6 +250,7 @@ function SearchParamsComponent() {
                     searchScope={searchScope}
                     onSearchChange={handleSearch}
                     onFolderNavigate={handleFolderSelect}
+                    showSearchPath={showSearchPath}
                   />
                 </div>
                 <Footer />

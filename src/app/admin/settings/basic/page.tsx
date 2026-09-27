@@ -7,6 +7,7 @@ import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Card,
   CardContent,
@@ -37,7 +38,7 @@ import { useRouter } from "next/navigation";
 
 export default function BasicSettingsPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"basicInfo" |"statistics" | "footerSettings" | "socialMedia">("basicInfo");
+  const [activeTab, setActiveTab] = useState<"basicInfo" |"statistics" | "footerSettings" | "socialMedia" | "featureSettings">("basicInfo");
   const [loading, setLoading] = useState(false);
   const [settings, setSettings] = useState({
     websiteName: "",
@@ -56,6 +57,7 @@ export default function BasicSettingsPage() {
     contactEmail: "",
     googleAnalyticsId: "",
     clarityId: "",
+    showSearchPath: "true",
   });
 
   // 加载设置数据
@@ -63,15 +65,24 @@ export default function BasicSettingsPage() {
     const loadSettings = async () => {
       setLoading(true);
       try {
-        const response = await fetch("/api/settings?group=basic");
-        if (!response.ok) {
-          const errorData = await response.json();
-          console.error("Load settings failed:", errorData); // 调试日志
+        // 并行加载 basic 与 feature 两组设置（功能设置 Tab 需要 feature 组）
+        const [basicResponse, featureResponse] = await Promise.all([
+          fetch("/api/settings?group=basic"),
+          fetch("/api/settings?group=feature"),
+        ]);
+
+        if (!basicResponse.ok) {
+          const errorData = await basicResponse.json().catch(() => ({}));
+          console.error("Load settings failed:", errorData);
           throw new Error(errorData.error || "加载设置失败");
         }
 
-        const data = await response.json();
-        console.log("Loaded settings:", data); // 调试日志
+        const [basicData, featureData] = await Promise.all([
+          basicResponse.json(),
+          featureResponse.ok ? featureResponse.json() : Promise.resolve({}),
+        ]);
+
+        const data = { ...basicData, ...featureData };
 
         const sanitizedData = Object.keys(data).reduce(
           (acc, key) => ({
@@ -105,12 +116,19 @@ export default function BasicSettingsPage() {
     }));
   };
 
+  // 处理开关变化（布尔值以 "true"/"false" 字符串存储，与 settings 数据契约保持一致）
+  const handleSwitchChange = (name: string, checked: boolean) => {
+    setSettings((prev) => ({
+      ...prev,
+      [name]: checked ? "true" : "false",
+    }));
+  };
+
   // 提交表单
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setLoading(true);
-      console.log("Submitted settings for tab:", activeTab); // 调试日志
   
       const saveSettingPromises = [];
   
@@ -142,6 +160,10 @@ export default function BasicSettingsPage() {
               zhihuUrl: settings.zhihuUrl,
               youtubeUrl: settings.youtubeUrl,
               linkedinUrl: settings.linkedinUrl
+            };
+          case "featureSettings":
+            return {
+              showSearchPath: settings.showSearchPath ?? "true",
             };
           default:
             return {};
@@ -187,8 +209,6 @@ export default function BasicSettingsPage() {
             throw new Error(errorData.error || "保存失败");
           }
           return response.json();
-        }).then(result => {
-          console.log("Save success:", result); // 调试日志
         })
       );
   
@@ -222,11 +242,12 @@ export default function BasicSettingsPage() {
             onValueChange={(value) => setActiveTab(value as typeof activeTab)}
             className="w-full"
           >
-            <TabsList className="grid w-full grid-cols-4 mb-6">
+            <TabsList className="grid w-full grid-cols-5 mb-6">
               <TabsTrigger value="basicInfo">基本信息</TabsTrigger>
               <TabsTrigger value="statistics">统计代码</TabsTrigger>
               <TabsTrigger value="footerSettings">页脚</TabsTrigger>
               <TabsTrigger value="socialMedia">社交媒体</TabsTrigger>
+              <TabsTrigger value="featureSettings">功能设置</TabsTrigger>
             </TabsList>
 
             <TabsContent value="basicInfo">
@@ -325,6 +346,38 @@ export default function BasicSettingsPage() {
                   settings={settings}
                   handleChange={handleChange}
                 />
+              </div>
+            </TabsContent>
+
+            <TabsContent value="featureSettings">
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground font-normal">
+                  功能设置
+                </p>
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">搜索路径显示</CardTitle>
+                    <CardDescription>
+                      开启后，搜索结果中的每个书签会显示其所在路径（合集 › 一级 › 二级），
+                      便于在书签较多时快速定位；关闭后搜索结果更简洁。
+                      该设置仅在搜索时生效，正常浏览页面不会显示路径。
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="showSearchPath" className="cursor-pointer">
+                        显示书签所在路径
+                      </Label>
+                      <Switch
+                        id="showSearchPath"
+                        checked={settings.showSearchPath === "true"}
+                        onCheckedChange={(checked) =>
+                          handleSwitchChange("showSearchPath", checked)
+                        }
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
               </div>
             </TabsContent>
           </Tabs>

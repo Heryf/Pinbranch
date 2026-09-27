@@ -16,6 +16,12 @@ interface BookmarkCardProps {
   folder?: {
     name: string
   }
+  /**
+   * 搜索结果附带：从根到所在文件夹的完整层级路径。
+   * 传入该 prop（即使为空数组）即表示处于「搜索结果」视图，会改为展示路径行；
+   * 普通浏览视图不传，因此不会出现路径，避免信息过载。
+   */
+  folderPath?: { id: string; name: string }[]
 }
 
 function BookmarkCardComponent({
@@ -25,7 +31,8 @@ function BookmarkCardComponent({
   description,
   isFeatured = false,
   collection,
-  folder
+  folder,
+  folderPath
 }: BookmarkCardProps) {
   const [imageError, setImageError] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
@@ -33,6 +40,14 @@ function BookmarkCardComponent({
 
   // 清理 URL 显示，移除 http(s) 和尾部斜杠
   const cleanUrl = url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+
+  // 搜索结果视图：拼接「合集名 › 一级 › 二级」完整路径，供用户定位
+  const isSearchView = folderPath !== undefined
+  const fullPathText = isSearchView
+    ? [collection?.name, ...(folderPath || []).map((segment) => segment.name)]
+        .filter(Boolean)
+        .join(' › ')
+    : ''
 
   return (
     <div
@@ -102,23 +117,35 @@ function BookmarkCardComponent({
           {cleanUrl}
         </p>
 
-        {(collection || folder) && (
-          <div className="mt-1.5 text-[11px] text-muted-foreground/50 flex items-center">
-            {collection && (
-              <span className="inline-flex items-center">
-                {collection.name}
-              </span>
-            )}
-            {folder && (
-              <>
-                <span className="mx-1 opacity-50">/</span>
+        {isSearchView ? (
+          fullPathText && (
+            <div
+              className="mt-1.5 text-[11px] text-muted-foreground/50 flex items-center min-w-0"
+              title={fullPathText}
+            >
+              <Folder className="w-3 h-3 mr-1 opacity-60 shrink-0" />
+              <span className="truncate">{fullPathText}</span>
+            </div>
+          )
+        ) : (
+          (collection || folder) && (
+            <div className="mt-1.5 text-[11px] text-muted-foreground/50 flex items-center">
+              {collection && (
                 <span className="inline-flex items-center">
-                  <Folder className="w-3 h-3 mr-0.5 opacity-60" />
-                  {folder.name}
+                  {collection.name}
                 </span>
-              </>
-            )}
-          </div>
+              )}
+              {folder && (
+                <>
+                  <span className="mx-1 opacity-50">/</span>
+                  <span className="inline-flex items-center">
+                    <Folder className="w-3 h-3 mr-0.5 opacity-60" />
+                    {folder.name}
+                  </span>
+                </>
+              )}
+            </div>
+          )
         )}
       </div>
     </div>

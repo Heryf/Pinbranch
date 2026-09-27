@@ -207,6 +207,13 @@ export const defaultSettings: SettingItem[] = [
     description: "启用搜索功能"
   },
   {
+    key: "showSearchPath",
+    value: "true",
+    type: "boolean",
+    group: "feature",
+    description: "搜索结果中显示书签所在路径"
+  },
+  {
     key: "enableBackToTop",
     value: "true",
     type: "boolean",
