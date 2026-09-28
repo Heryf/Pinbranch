@@ -8,10 +8,13 @@ import { useRouter } from "next/navigation";
 import { Github, Twitter } from "lucide-react";
 import Image from "next/image";
 import { revalidateData } from "@/actions/revalidate-data";
+import { useSettings } from "@/hooks/use-settings";
 
 
 export default function LoginPage() {
   const router = useRouter();
+  const { settings } = useSettings("basic");
+  const websiteName = settings?.websiteName || "Pinbranch";
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
@@ -81,15 +84,15 @@ export default function LoginPage() {
       {/* 左侧品牌区域 */}
       <div className="hidden md:flex md:w-1/2 bg-gradient-to-br from-green-100 to-blue-100 p-12 text-black">
         <div className="max-w-xl mx-auto flex flex-col justify-center">
-          <Image 
+          <Image
             src="/logo.svg"
-            alt="Pintree Logo"
+            alt={`${websiteName} Logo`}
             width={40}
             height={40}
             className="mb-8"
           />
           <h1 className="text-4xl font-bold mb-6">
-            欢迎使用 Pintree
+            欢迎使用 {websiteName}
           </h1>
           <p className="text-xl opacity-90 leading-relaxed">
             一个强大的书签管理平台，帮助你更好地整理和分享网络资源。
@@ -102,9 +105,9 @@ export default function LoginPage() {
         <div className="max-w-md w-full space-y-8">
           {/* 移动端 Logo */}
           <div className="md:hidden text-center mb-8">
-            <Image 
+            <Image
               src="/logo.svg"
-              alt="Pintree Logo"
+              alt={`${websiteName} Logo`}
               width={60}
               height={60}
               className="mx-auto"

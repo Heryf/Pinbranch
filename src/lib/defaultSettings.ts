@@ -10,7 +10,7 @@ export const defaultSettings: SettingItem[] = [
   // 基础设置
   {
     key: "websiteName",
-    value: "Pintree",
+    value: "Pinbranch",
     type: "string",
     group: "basic",
     description: "网站名称"
