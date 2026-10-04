@@ -10,7 +10,6 @@ Allow: /sitemap.xml
 Disallow: /admin/*
 Disallow: /api/*
 Disallow: /auth/*
-Disallow: /dashboard/*
 Disallow: /settings/*`
 
   return new Response(robotsTxt, {
