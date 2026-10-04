@@ -24,6 +24,29 @@ export async function GET(
     const pageSize = Math.min(200, Math.max(1, parseInt(searchParams.get("pageSize") || "48")));
     const skip = (page - 1) * pageSize;
 
+    // 安全：合集级访问控制必须在查任何内容之前执行。
+    // 原实现只校验「文件夹密码」，完全不看合集本身的 isPublic，
+    // 导致匿名用户知道合集 ID 就能直接拉取私有合集的全部书签。
+    const session = await getServerSession(authOptions);
+    const collection = await prisma.collection.findUnique({
+      where: { id },
+      select: { isPublic: true }
+    });
+
+    if (!collection) {
+      return NextResponse.json(
+        { error: "Collection not found" },
+        { status: 404, headers: { 'Cache-Control': 'private, no-store' } }
+      );
+    }
+
+    if (!collection.isPublic && !session) {
+      return NextResponse.json(
+        { error: "该合集为私有，仅管理员可访问", collectionPrivate: true },
+        { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
+      );
+    }
+
     /** 当前请求是否命中了受密码保护的私密文件夹 */
     let isPrivateFolder = false;
 
@@ -31,21 +54,26 @@ export async function GET(
     if (folderId) {
       const folder = await prisma.folder.findUnique({
         where: { id: folderId },
-        select: { isPublic: true, password: true, name: true }
+        select: { isPublic: true, password: true, name: true, collectionId: true }
       });
+
+      // 安全：文件夹必须属于当前合集，防止跨合集拼 ID 探测
+      if (folder && folder.collectionId !== id) {
+        return NextResponse.json(
+          { error: "Folder not found" },
+          { status: 404, headers: { 'Cache-Control': 'private, no-store' } }
+        );
+      }
 
       if (folder && !folder.isPublic && folder.password) {
         isPrivateFolder = true;
         // 非公开且设置了密码，需要验证
-        // 检查用户是否已登录（管理员无需密码）
-        const session = await getServerSession(authOptions);
-
         if (!session) {
           // 未登录用户需要验证密码
           if (password !== folder.password) {
             return NextResponse.json(
               { error: "Password required", folderName: folder.name, requirePassword: true },
-              { status: 403 }
+              { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
             );
           }
         }
@@ -148,8 +176,9 @@ export async function GET(
 
   } catch (error) {
     console.error("Failed to get content:", error);
+    // 安全：不把内部错误细节（可能含 SQL/连接串信息）回传给客户端
     return NextResponse.json(
-      { error: "Failed to get content", details: error instanceof Error ? error.message : "Unknown error" },
+      { error: "Failed to get content" },
       { status: 500 }
     );
   }

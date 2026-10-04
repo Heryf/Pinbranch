@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 
 export async function GET(
   request: Request,
@@ -8,12 +10,33 @@ export async function GET(
   try {
     // 等待参数解析
     const { id, folderId } = await Promise.resolve(params);
-    
+
     // 验证参数
     if (!id || !folderId) {
       return NextResponse.json(
         { error: "Missing required parameters" },
         { status: 400 }
+      );
+    }
+
+    // 安全：合集级访问控制。路径会泄露私有合集的文件夹名称链。
+    const session = await getServerSession(authOptions);
+    const collection = await prisma.collection.findUnique({
+      where: { id },
+      select: { isPublic: true }
+    });
+
+    if (!collection) {
+      return NextResponse.json(
+        { error: "Collection not found" },
+        { status: 404, headers: { 'Cache-Control': 'private, no-store' } }
+      );
+    }
+
+    if (!collection.isPublic && !session) {
+      return NextResponse.json(
+        { error: "该合集为私有，仅管理员可访问", collectionPrivate: true },
+        { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
       );
     }
 

@@ -153,6 +153,8 @@ export function BookmarkGrid({
   const [passwordFolderName, setPasswordFolderName] = useState("");
   const [pendingFolderId, setPendingFolderId] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState(false);
+  // 合集整体为私有（仅管理员可见），与文件夹密码锁定区分开
+  const [collectionPrivateDenied, setCollectionPrivateDenied] = useState(false);
 
   const loadingTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -180,6 +182,7 @@ export function BookmarkGrid({
       setTotalCount(cached.total);
       setCurrentDataPage(1);
       setAccessDenied(false);
+      setCollectionPrivateDenied(false);
       setLoading(false);
 
       // 后台刷新冷却期：缓存够新时跳过后台请求，减少 API 调用
@@ -252,10 +255,18 @@ export function BookmarkGrid({
 
       if (response.status === 403) {
         const data = await response.json();
-        setPasswordFolderName(data.folderName || "私密文件夹");
-        setPendingFolderId(folderId);
-        setPasswordDialogOpen(true);
-        setAccessDenied(true);
+        if (data.collectionPrivate) {
+          // 合集级私有：不弹密码框，直接展示「仅管理员可见」
+          setCollectionPrivateDenied(true);
+          setAccessDenied(false);
+        } else {
+          // 文件夹级密码：走密码解锁流程
+          setCollectionPrivateDenied(false);
+          setPasswordFolderName(data.folderName || "私密文件夹");
+          setPendingFolderId(folderId);
+          setPasswordDialogOpen(true);
+          setAccessDenied(true);
+        }
         setCurrentBookmarks([]);
         setSubfolders([]);
         setHasMore(false);
@@ -268,6 +279,7 @@ export function BookmarkGrid({
       }
 
       setAccessDenied(false);
+      setCollectionPrivateDenied(false);
       const data = await response.json();
       const bookmarks = data.currentBookmarks || [];
       const subs = data.subfolders || [];
@@ -458,6 +470,16 @@ export function BookmarkGrid({
           {[...Array(12)].map((_, i) => (
             <Skeleton key={i} className="h-[90px] rounded-xl" />
           ))}
+        </div>
+      </div>
+    );
+  } else if (collectionPrivateDenied) {
+    content = (
+      <div className="px-8 pb-8 space-y-8">
+        <div className="flex flex-col items-center justify-center py-24 text-muted-foreground">
+          <Lock className="w-12 h-12 mb-4 opacity-30" />
+          <p className="text-base font-medium">该合集为私有合集</p>
+          <p className="text-sm mt-1 opacity-60">仅管理员登录后可查看，暂不支持密码访问</p>
         </div>
       </div>
     );

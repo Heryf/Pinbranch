@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Dialog,
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 
 interface EditCollectionDialogProps {
@@ -20,6 +21,7 @@ interface EditCollectionDialogProps {
     name: string;
     description: string;
     sortOrder: number;
+    isPublic: boolean;
   };
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -39,7 +41,21 @@ export function EditCollectionDialog({
     name: collection.name,
     description: collection.description,
     sortOrder: collection.sortOrder,
+    isPublic: collection.isPublic,
   });
+
+  // 每次打开对话框时，用最新的合集数据重置表单，
+  // 避免编辑完 A 合集再打开 B 合集时残留旧值
+  useEffect(() => {
+    if (open) {
+      setFormData({
+        name: collection.name,
+        description: collection.description,
+        sortOrder: collection.sortOrder,
+        isPublic: collection.isPublic,
+      });
+    }
+  }, [open, collection]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,6 +151,20 @@ export function EditCollectionDialog({
               rows={3}
               className="resize-none"
               maxLength={140}
+              disabled={loading}
+            />
+          </div>
+
+          <div className="flex items-center justify-between">
+            <div className="space-y-0.5">
+              <Label>公开访问</Label>
+              <p className="text-xs text-muted-foreground">
+                关闭后仅管理员登录可见，未登录访客无法访问
+              </p>
+            </div>
+            <Switch
+              checked={formData.isPublic}
+              onCheckedChange={(checked) => setFormData(prev => ({ ...prev, isPublic: checked }))}
               disabled={loading}
             />
           </div>

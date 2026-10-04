@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 
 export async function GET(
   request: Request,
@@ -8,6 +10,28 @@ export async function GET(
   const { id } = await Promise.resolve(params);
 
   try {
+    // 安全：合集级访问控制。原实现无任何校验，
+    // 匿名用户可直接枚举私有合集的文件夹结构（名称/层级/私密标记）。
+    const session = await getServerSession(authOptions);
+    const collection = await prisma.collection.findUnique({
+      where: { id },
+      select: { isPublic: true }
+    });
+
+    if (!collection) {
+      return NextResponse.json(
+        { error: "Collection not found" },
+        { status: 404, headers: { 'Cache-Control': 'private, no-store' } }
+      );
+    }
+
+    if (!collection.isPublic && !session) {
+      return NextResponse.json(
+        { error: "该合集为私有，仅管理员可访问", collectionPrivate: true },
+        { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const all = searchParams.get("all") === "true";
     const parentId = searchParams.get("parentId");
