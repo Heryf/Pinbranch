@@ -2,6 +2,7 @@ import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { prisma } from "@/lib/prisma";
 import { DefaultSession } from "next-auth";
+import { getAuthSecret } from "@/lib/auth/secret";
 
 // 扩展 Session 类型
 declare module "next-auth" {
@@ -15,16 +16,12 @@ declare module "next-auth" {
 // 安全：禁止硬编码回退密钥。
 // 原先的 `process.env.NEXTAUTH_SECRET || "固定字符串"` 会让任何人
 // 用源码里公开的密钥伪造出合法的管理员 JWT，是最高危的漏洞之一。
-// 未配置时直接拒绝启动，强制部署方设置环境变量（openssl rand -base64 32）。
-const authSecret = process.env.NEXTAUTH_SECRET;
-if (!authSecret) {
-  throw new Error(
-    "NEXTAUTH_SECRET 未配置：请在环境变量中设置高强度随机字符串后再启动服务（例如 `openssl rand -base64 32`）。"
-  );
-}
-
+// 现改为延迟解析（见 src/lib/auth/secret.ts）：既去掉了公开密钥，
+// 又不会因为构建期缺少环境变量而中断 next build。
 export const authOptions: NextAuthOptions = {
-  secret: authSecret,
+  get secret() {
+    return getAuthSecret();
+  },
   providers: [
     CredentialsProvider({
       name: "Email Password",

@@ -30,7 +30,18 @@
 - **文件**：`src/app/api/auth/[...nextauth]/options.ts`
 - **原代码**：`secret: process.env.NEXTAUTH_SECRET || "QmJBzzN86SFfUw4MNRg6e3AngucQZhjMP/sOfvqeP6M="`
 - **影响**：该密钥随开源仓库公开。任何人都可离线签发一个合法管理员 JWT，**完全绕过登录**。
-- **修复**：删除回退值；未配置 `NEXTAUTH_SECRET` 时启动即抛错。
+- **修复**：删除回退值，改由 `src/lib/auth/secret.ts` 延迟解析（见下方「构建回归修复」）。
+- ⚠️ **修复过程中的一次回归（已修正）**：第一版把缺失密钥写成**模块顶层 `throw`**，Next.js 在 `next build` 的「收集页面数据」阶段会 import 该模块，导致 Vercel 构建直接失败（本地因 `.env.local` 有该变量而未暴露）。现已改为延迟解析且任何环境下都不抛异常。
+
+#### 1.1 构建回归修复：会话密钥延迟解析（2026-09-27）
+- **文件**：`src/lib/auth/secret.ts`（新增）、`src/app/api/auth/[...nextauth]/options.ts`
+- **问题**：模块顶层抛错 → Vercel 报 `NEXTAUTH_SECRET 未配置` + `无法收集 /api/admin/collections/[id]/bookmarks 的页面数据`，构建退出码 1。
+- **修复**：
+  1. `authOptions` 改用 **getter** 延迟求值（`get secret() { return getAuthSecret(); }`），模块导入阶段不触碰环境变量；
+  2. `getAuthSecret()` **永不抛异常**，取值优先级：`NEXTAUTH_SECRET` → 由服务端私有变量（`DATABASE_URL`，或 `ADMIN_EMAIL:ADMIN_PASSWORD`）SHA-256 派生 → 进程内随机兜底；
+  3. 密钥在同一进程内缓存，保证会话不漂移；派生结果在同一部署环境变量不变时恒定，重新部署不会强制掉线。
+- **安全取舍**：派生值不在开源仓库中，且需要 `DATABASE_URL` 这类服务端私有变量才能复现，因此不构成「公开密钥可伪造 JWT」。但仍**强烈建议显式配置 `NEXTAUTH_SECRET`**，以独立掌控会话密钥生命周期；改动 `DATABASE_URL` 或管理员账号会使既有会话失效（需重新登录）。
+- **验证**：8 个场景单元测试全通过（含 `NODE_ENV=production` 且缺全部变量时「仅导入模块不抛异常」），并完成一次缺少 `NEXTAUTH_SECRET` 的真实 `next build`。
 
 #### 2. 匿名可读取所有合集（含密码明文）
 - **文件**：`src/app/api/collections/route.ts`
@@ -141,3 +152,37 @@
 - `npx tsc --noEmit` → 0 errors
 - Vercel 等价构建（`prisma generate` → `prisma format` → `next build`）
 - 本地实测：登录流程、逐层打开文件夹、创建文件夹、图标显示、文件夹移动、搜索结果路径与开关
+
+---
+
+# 追加审阅（2026-10-04）：合集级公开/私有访问控制
+
+## 问题
+
+「公开/私有」切换看似无效，根因有两层：
+
+1. **编辑合集对话框没有 isPublic 开关**：`EditCollectionDialog.tsx` 只有名称/排序/描述，合集创建后可见性永远无法修改（只有创建时能选）。
+2. **私有合集内容接口无服务端校验**：`isPublic=false` 只是个标签。匿名用户知道合集 ID 即可直接拉取私有合集全部内容：
+   - `GET /api/collections/[id]/bookmarks`（只校验文件夹密码，不看合集可见性）
+   - `GET /api/collections/[id]/folders`（泄露文件夹结构/名称/私密标记）
+   - `GET /api/collections/[id]/folders/[folderId]/path`（泄露文件夹名称链）
+
+## 修复
+
+| 文件 | 改动 |
+| --- | --- |
+| `EditCollectionDialog.tsx` | 新增「公开访问」Switch（与创建对话框一致），打开时同步最新数据 |
+| `bookmarks/route.ts` | 查内容前先做合集级校验：不存在 → 404；私有且未登录 → 403（`collectionPrivate: true`，`Cache-Control: private, no-store`）；另补「folderId 必须属于该合集」的跨合集探测防护；500 响应不再回传内部错误细节 |
+| `folders/route.ts` | 同上合集级 404/403 守卫 |
+| `path/route.ts` | 同上合集级 404/403 守卫 |
+| `BookmarkGrid.tsx` | 区分两类 403：`collectionPrivate` → 展示「仅管理员可见」页（不弹密码框）；文件夹密码 → 维持原解锁流程 |
+
+## 验证（处理器级运行时测试，真实数据库）
+
+因本机环境无法跑完整 `next build`/`next dev`（见 MEMORY.md 已知问题），采用编译产物 handler 直调 + `request-async-storage` 注入伪造会话的方式实测，**8/8 PASS**：
+
+- 匿名 GET bookmarks/folders/folders?all=true（私有合集）→ 403 + `collectionPrivate` + `no-store` + 无数据泄露
+- 匿名 GET bookmarks（不存在的合集）→ 404
+- 管理员（真实 next-auth JWT）GET bookmarks/folders（私有合集）→ 200
+- PATCH 私有→公开后匿名立即 200；PATCH 公开→私有后匿名立即 403（切换即时生效）
+- 测试改动的数据已全部恢复
