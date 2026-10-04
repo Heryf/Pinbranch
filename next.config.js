@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // 默认产物目录为 .next；可用环境变量覆盖（本地验证时 .next 被占用可换目录，不影响 Vercel）
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   images: {
     remotePatterns: [
       {

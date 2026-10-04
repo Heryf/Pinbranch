@@ -60,32 +60,26 @@ export async function updateSettingsWithDefaults() {
             });
 
             if (!existingSettingImage) {
-              const imagesToProcess = imageData.images || [imageData.image];
+              const buffer = await readPublicAsset(imageData.image);
 
-              await Promise.all(
-                imagesToProcess.map(async (imagePath) => {
-                  const buffer = await readPublicAsset(imagePath);
+              const image = await prisma.image.create({
+                data: {
+                  name: imageData.name,
+                  data: buffer,
+                  mimeType: getMimeType(imageData.image),
+                  type: imageData.type,
+                  size: buffer.byteLength,
+                  isPublic: true,
+                },
+              });
 
-                  const image = await prisma.image.create({
-                    data: {
-                      name: imageData.name,
-                      data: buffer,
-                      mimeType: getMimeType(imagePath),
-                      type: imageData.type,
-                      size: buffer.byteLength,
-                      isPublic: true,
-                    },
-                  });
-
-                  await prisma.settingImage.create({
-                    data: {
-                      settingId: setting.id,
-                      imageId: image.id,
-                      description: `Default ${imageData.name} for ${settingKey.key}`,
-                    },
-                  });
-                })
-              );
+              await prisma.settingImage.create({
+                data: {
+                  settingId: setting.id,
+                  imageId: image.id,
+                  description: `Default ${imageData.name} for ${settingKey.key}`,
+                },
+              });
             }
           }
         }

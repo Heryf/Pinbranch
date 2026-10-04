@@ -7,8 +7,8 @@
 /coverage
 /json
 
-# next.js
-/.next/
+# next.js（含本地验证用的自定义产物目录 .next-verify / .next-dev 等）
+/.next*/
 /out/
 
 # 生产环境构建文件
