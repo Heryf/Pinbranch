@@ -80,7 +80,7 @@ export function AdminSidebar() {
 
   const { images, isLoading, error } = useSettingImages('logoUrl');
   const { settings } = useSettings("basic");
-  const websiteName = settings?.websiteName || "PinTree";
+  const websiteName = settings?.websiteName || "Pinbranch";
 
   return (
     <Sidebar>

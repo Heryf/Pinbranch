@@ -6,7 +6,6 @@ import { Input } from "./_components/Input";
 import { Button } from "./_components/Button";
 import { useRouter } from "next/navigation";
 import { Github, Twitter } from "lucide-react";
-import Image from "next/image";
 import { revalidateData } from "@/actions/revalidate-data";
 import { useSettings } from "@/hooks/use-settings";
 
@@ -84,7 +83,7 @@ export default function LoginPage() {
       {/* 左侧品牌区域 */}
       <div className="hidden md:flex md:w-1/2 bg-gradient-to-br from-green-100 to-blue-100 p-12 text-black">
         <div className="max-w-xl mx-auto flex flex-col justify-center">
-          <Image
+          <img
             src="/logo.svg"
             alt={`${websiteName} Logo`}
             width={40}
@@ -105,7 +104,7 @@ export default function LoginPage() {
         <div className="max-w-md w-full space-y-8">
           {/* 移动端 Logo */}
           <div className="md:hidden text-center mb-8">
-            <Image
+            <img
               src="/logo.svg"
               alt={`${websiteName} Logo`}
               width={60}

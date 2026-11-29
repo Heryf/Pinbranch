@@ -151,7 +151,7 @@ export default function SeoSettingsPage() {
                           placeholder="输入网站完整URL"
                         />
                         <p className="text-sm text-muted-foreground">
-                          例如：https://github.com/Heryf/pintree
+                          例如：https://github.com/Heryf/Pinbranch
                         </p>
                       </div>
 

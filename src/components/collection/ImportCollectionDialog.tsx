@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 import { createFlattenBookmarks } from "@/lib/utils/import-extension-data";
 import { Upload } from "lucide-react";
 import { useDropzone } from "react-dropzone";
-import { Textarea } from "@/components/ui/textarea";
+import { AutoTextarea } from "@/components/ui/auto-textarea";
 
 interface ImportCollectionDialogProps {
   open: boolean;
@@ -94,7 +94,8 @@ export function ImportCollectionDialog({
 
       const startTime = Date.now();
 
-      if (jsonData.metadata?.exportedFrom === "Pintree" || jsonData.metadata?.exportedFrom === "PintreePro") {
+      // 兼容旧版导出标识（Pintree / PintreePro），新版导出为 Pinbranch
+      if (jsonData.metadata?.exportedFrom === "Pinbranch" || jsonData.metadata?.exportedFrom === "Pintree" || jsonData.metadata?.exportedFrom === "PintreePro") {
         batchSize = 50
         // Import folders first
         const folderLevels = Object.keys(jsonData.folders)
@@ -335,12 +336,14 @@ export function ImportCollectionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent className="w-[min(560px,calc(100vw-32px))]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>导入书签合集</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
+          {/* 字段滚动区：唯一滚动上下文，footer 常驻可见 */}
+          <div className="flex min-h-0 flex-1 flex-col space-y-4 overflow-y-auto overscroll-contain pr-1">
           <div className="space-y-2">
             <Label htmlFor="name">合集名称</Label>
             <Input
@@ -356,7 +359,7 @@ export function ImportCollectionDialog({
 
           <div className="space-y-2">
             <Label htmlFor="description">描述</Label>
-            <Textarea
+            <AutoTextarea
               id="description"
               value={formData.description}
               onChange={(e) =>
@@ -387,11 +390,11 @@ export function ImportCollectionDialog({
               `}
             >
               <input {...getInputProps()} />
-              <div className="flex flex-col items-center gap-2 text-center">
-                <Upload className="h-8 w-8 text-muted-foreground" />
-                <div className="text-sm text-muted-foreground">
+                <div className="flex flex-col items-center gap-2 text-center">
+                <Upload className="h-8 w-8 text-muted-foreground shrink-0" />
+                <div className="min-w-0 text-sm text-muted-foreground">
                   {formData.file ? (
-                    <span className="text-foreground font-medium">
+                    <span className="block max-w-full truncate text-foreground font-medium" title={formData.file.name}>
                       {formData.file.name}
                     </span>
                   ) : (
@@ -406,7 +409,9 @@ export function ImportCollectionDialog({
             </div>
           </div>
 
-          <div className="flex justify-end gap-4">
+          </div>
+
+          <div className="flex shrink-0 justify-end gap-4">
             <Button
               type="button"
               variant="outline"

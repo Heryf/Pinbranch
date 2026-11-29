@@ -164,14 +164,16 @@ export async function GET(
       pageSize,
       hasMore: skip + currentBookmarks.length < totalCount,
     });
-    // 安全：私密文件夹的内容（以及携带密码的请求）严禁进入共享/CDN 缓存，
-    // 否则同一 CDN 节点上的其他访客可能拿到别人解锁后的私密书签。
-    if (isPrivateFolder) {
-      response.headers.set('Cache-Control', 'private, no-store, no-cache, must-revalidate');
-    } else {
-      // 公开内容：浏览器缓存 15 秒，CDN 缓存 30 秒，SWR 60 秒
-      response.headers.set('Cache-Control', 'public, max-age=15, s-maxage=30, stale-while-revalidate=60');
-    }
+    // 读写分离：公开内容允许 10s CDN 短缓存，重复刷新不打函数、不打库。
+    // 私密文件夹 / 私有合集 / 已登录下的敏感视图一律 no-store，
+    // 绝不让私密数据进入共享缓存（安全约定不可回退）。
+    const isSensitive = isPrivateFolder || !collection.isPublic;
+    response.headers.set(
+      'Cache-Control',
+      isSensitive
+        ? 'private, no-store, no-cache, must-revalidate'
+        : 'public, s-maxage=10, stale-while-revalidate=60'
+    );
     return response;
 
   } catch (error) {
@@ -179,7 +181,7 @@ export async function GET(
     // 安全：不把内部错误细节（可能含 SQL/连接串信息）回传给客户端
     return NextResponse.json(
       { error: "Failed to get content" },
-      { status: 500 }
+      { status: 500, headers: { 'Cache-Control': 'private, no-store' } }
     );
   }
 }

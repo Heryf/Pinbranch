@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { revalidateTag } from "next/cache";
-import { getFolderDepth, MAX_FOLDER_DEPTH } from "@/lib/utils/folder-tree";
+import { getFolderDepth } from "@/lib/utils/folder-tree";
+import { getEffectiveFolderDepth } from "@/lib/server/folder-depth";
 
 export async function POST(request: Request) {
   try {
@@ -43,9 +44,10 @@ export async function POST(request: Request) {
         where: { collectionId },
         select: { id: true, parentId: true },
       });
-      if (getFolderDepth(collectionFolders, parentId) >= MAX_FOLDER_DEPTH) {
+      const maxDepth = await getEffectiveFolderDepth();
+      if (getFolderDepth(collectionFolders, parentId) >= maxDepth) {
         return NextResponse.json(
-          { error: `层级已达上限（最多 ${MAX_FOLDER_DEPTH} 层），无法在该文件夹下继续创建` },
+          { error: `层级已达上限（最多 ${maxDepth} 层），无法在该文件夹下继续创建` },
           { status: 400 }
         );
       }
@@ -66,6 +68,7 @@ export async function POST(request: Request) {
     revalidateTag(`folders-${collectionId}`);
     revalidateTag('collections');
     revalidateTag('all-folders-tree');
+    revalidateTag('bookmarks');
 
     // 安全：响应中不回传密码明文，只给出 isPrivate 标记
     const { password: _password, ...safeFolder } = folder;

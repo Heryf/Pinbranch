@@ -67,8 +67,8 @@ export function PasswordDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleCancel}>
-      <DialogContent className="sm:max-w-[400px]">
-        <DialogHeader>
+      <DialogContent className="w-[min(400px,calc(100vw-32px))]">
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <Lock className="h-5 w-5 text-primary" />
             访问密码验证

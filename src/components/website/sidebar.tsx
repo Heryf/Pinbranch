@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/sidebar";
 import { ChevronRight, Folder, FolderOpen, Library } from "lucide-react";
 import { cn } from "@/lib/utils";
-import Image from "next/image";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSettingImages } from "@/hooks/useSettingImages";
@@ -42,6 +41,8 @@ interface WebsiteSidebarProps {
   currentFolderId: string | null;
   collections?: Collection[];
   collectionsLoading?: boolean;
+  /** 内容变更广播计数：>0 时绕 CDN 缓存重新拉取 folders/all */
+  refreshTrigger?: number;
 }
 
 export function WebsiteSidebar({
@@ -52,8 +53,11 @@ export function WebsiteSidebar({
   currentFolderId,
   collections: propCollections,
   collectionsLoading,
+  refreshTrigger = 0,
 }: WebsiteSidebarProps) {
   const [localCollections, setLocalCollections] = useState<Collection[]>([]);
+  // folders/all 原始数据：挂载即发出，与 page.tsx 的 collections 请求并行
+  const [allFoldersData, setAllFoldersData] = useState<Record<string, any[]> | null>(null);
   const [collectionFolders, setCollectionFolders] = useState<Map<string, any[]>>(new Map());
   const [collectionFolderTrees, setCollectionFolderTrees] = useState<Map<string, FolderNode[]>>(new Map());
   const [expandedCollections, setExpandedCollections] = useState<Set<string>>(new Set());
@@ -66,7 +70,7 @@ export function WebsiteSidebar({
 
   const { images, isLoading } = useSettingImages("logoUrl");
   const { settings } = useSettings("basic");
-  const websiteName = settings?.websiteName || "PinTree";
+  const websiteName = settings?.websiteName || "Pinbranch";
 
   // 获取书签集合列表（仅在未通过 props 传入时执行）
   useEffect(() => {
@@ -98,37 +102,45 @@ export function WebsiteSidebar({
     fetchCollections();
   }, [propCollections]);
 
-  // 获取所有合集的文件夹（单次批量 API 调用，替代循环 N+1）
+  // 单次批量 API（替代循环 N+1）。挂载立即发出，不再等 collections 到位，
+  // 首屏因此与 page.tsx 的 collections 请求真正并行；普通刷新命中 CDN 短缓存。
+  // refreshTrigger>0（写路径广播）时加 URL 噪声绕缓存，保证改完即见。
   useEffect(() => {
+    let cancelled = false;
     const fetchAllFolders = async () => {
       try {
-        const response = await fetch("/api/folders/all");
+        const bust = refreshTrigger > 0 ? `?_=${Date.now()}` : '';
+        const response = await fetch(`/api/folders/all${bust}`);
         if (!response.ok) {
           console.warn("Failed to fetch all folders");
           return;
         }
         const data = await response.json();
-
-        const newCollectionFolders = new Map<string, any[]>();
-        const newCollectionFolderTrees = new Map<string, FolderNode[]>();
-
-        for (const collection of collections) {
-          const folders = data[collection.id] || [];
-          newCollectionFolders.set(collection.id, folders);
-          newCollectionFolderTrees.set(collection.id, buildFolderTree(folders));
-        }
-
-        setCollectionFolders(newCollectionFolders);
-        setCollectionFolderTrees(newCollectionFolderTrees);
+        if (!cancelled) setAllFoldersData(data);
       } catch (error) {
         console.error("Failed to get folders:", error);
       }
     };
+    void fetchAllFolders();
+    return () => { cancelled = true; };
+  }, [refreshTrigger]);
 
-    if (collections.length > 0) {
-      fetchAllFolders();
+  // 两路数据都到位后再建树：纯内存计算，不产生任何网络请求
+  useEffect(() => {
+    if (!allFoldersData || collections.length === 0) return;
+
+    const newCollectionFolders = new Map<string, any[]>();
+    const newCollectionFolderTrees = new Map<string, FolderNode[]>();
+
+    for (const collection of collections) {
+      const folders = allFoldersData[collection.id] || [];
+      newCollectionFolders.set(collection.id, folders);
+      newCollectionFolderTrees.set(collection.id, buildFolderTree(folders));
     }
-  }, [collections]);
+
+    setCollectionFolders(newCollectionFolders);
+    setCollectionFolderTrees(newCollectionFolderTrees);
+  }, [allFoldersData, collections]);
 
   // 当当前文件夹变化时，展开其父文件夹
   useEffect(() => {
@@ -364,15 +376,15 @@ export function WebsiteSidebar({
                   {isLoading ? (
                     <Skeleton className="w-8 h-8 rounded-lg" />
                   ) : (
-                    <Image
+                    <img
                       src={images?.[0]?.url || "/logo.svg"}
-                      alt="Logo"
+                      alt={`${websiteName} Logo`}
                       width={32}
                       height={32}
                       className="rounded-lg object-contain block"
                     />
                   )}
-                  <span className="text-base font-bold text-foreground tracking-tight leading-none flex items-center justify-center">
+                  <span className="text-base font-bold text-foreground tracking-tight leading-none flex items-center justify-center doodle-underline">
                     {websiteName}
                   </span>
                 </div>

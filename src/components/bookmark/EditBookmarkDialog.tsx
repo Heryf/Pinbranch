@@ -1,4 +1,6 @@
 "use client";
+import { toast } from "sonner";
+import { useUrlInfo } from "@/hooks/use-url-info";
 
 import { useState, useEffect, useMemo } from "react";
 import {
@@ -10,7 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { AutoTextarea } from "@/components/ui/auto-textarea";
 import {
   Select,
   SelectContent,
@@ -53,14 +55,6 @@ interface EditBookmarkDialogProps {
   onSuccess?: () => void;
 }
 
-interface UrlInfo {
-  title: string;
-  description: string;
-  icon: string;
-  icons: string[];
-  error?: string;
-}
-
 export function EditBookmarkDialog({
   bookmark,
   open,
@@ -80,7 +74,7 @@ export function EditBookmarkDialog({
     icon: bookmark.icon || "",
     sortOrder: bookmark.sortOrder ?? 0,
   });
-  const [availableIcons, setAvailableIcons] = useState<string[]>([]);
+  const { fetching, hasFetched, availableIcons, fetchInfo, reset } = useUrlInfo(setFormData);
   const [folders, setFolders] = useState<FolderNode[]>([]);
 
   useEffect(() => {
@@ -88,6 +82,11 @@ export function EditBookmarkDialog({
       fetchCollections();
     }
   }, [open]);
+
+  // 关闭弹窗时重置抓取状态（中止未完成请求）
+  useEffect(() => {
+    if (!open) reset();
+  }, [open, reset]);
 
   // 合集变化时加载该合集的全部文件夹（含所有层级）
   useEffect(() => {
@@ -186,68 +185,42 @@ export function EditBookmarkDialog({
     }
   };
 
-  const isValidUrl = (url: string) => {
-    try {
-      new URL(url);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
+  // 抓取只做「立即回填默认值 → 后台静默替换」，失败仅轻提示，不阻塞手填与保存
   const handleGetInfo = async () => {
     if (!formData.url) {
       setError("请输入网址");
       return;
     }
-
-    if (!isValidUrl(formData.url)) {
+    try {
+      const parsed = new URL(formData.url);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error();
+    } catch {
       setError("请输入有效的网址，例如 https://example.com");
       return;
     }
-
-    try {
-      setLoading(true);
-      const response = await fetch("/api/url-info", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: formData.url }),
-      });
-      
-      const data: UrlInfo = await response.json();
-      
-      if (!response.ok) {
-        throw new Error(data.error || "获取网址信息失败");
-      }
-      
-      setFormData(prev => ({
-        ...prev,
-        title: data.title || prev.title,
-        description: data.description || prev.description,
-        icon: data.icon || prev.icon,
-      }));
-      setAvailableIcons(data.icons || []);
-    } catch (error) {
-      console.error("Failed to get URL information:", error);
-      setError(error instanceof Error ? error.message : "获取网址信息失败");
-    } finally {
-      setLoading(false);
+    setError("");
+    const info = await fetchInfo(formData.url);
+    if (info === null) { // undefined = 已取消/被取代的请求，静默不提示
+      toast.info("获取超时或失败，已填入域名与默认图标，可手动修改后保存");
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent className="w-[min(560px,calc(100vw-32px))]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>编辑书签</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
           {error && (
-            <div className="text-sm text-red-500 p-2 bg-red-50 dark:bg-red-950/30 rounded">
+            <div className="shrink-0 text-sm text-red-500 p-2 bg-red-50 dark:bg-red-950/30 rounded">
               {error}
             </div>
           )}
+
+          {/* 字段滚动区：唯一滚动上下文，footer 常驻可见 */}
+          <div className="flex min-h-0 flex-1 flex-col space-y-4 overflow-y-auto overscroll-contain pr-1">
 
           <div className="space-y-2">
             <Label>所属合集</Label>
@@ -308,9 +281,9 @@ export function EditBookmarkDialog({
                 type="button"
                 variant="outline"
                 onClick={handleGetInfo}
-                disabled={loading}
+                disabled={fetching}
               >
-                {loading ? "获取中..." : "获取信息"}
+                {fetching ? "获取中..." : (hasFetched ? "重新获取" : "获取信息")}
               </Button>
             </div>
           </div>
@@ -328,7 +301,7 @@ export function EditBookmarkDialog({
 
           <div className="space-y-2">
             <Label>描述</Label>
-            <Textarea
+            <AutoTextarea
               value={formData.description}
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, description: e.target.value }))
@@ -339,7 +312,7 @@ export function EditBookmarkDialog({
           <div className="space-y-2">
             <Label>图标地址</Label>
             <div className="flex gap-2">
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <Input
                   type="url"
                   value={formData.icon}
@@ -349,7 +322,7 @@ export function EditBookmarkDialog({
                 />
               </div>
               {formData.icon && (
-                <div className="flex items-center">
+                <div className="flex shrink-0 items-center">
                   <img
                     src={formData.icon}
                     alt="图标预览"
@@ -412,7 +385,9 @@ export function EditBookmarkDialog({
             <p className="text-xs text-muted-foreground">数字越小排序越靠前，默认 0</p>
           </div>
 
-          <div className="flex justify-end gap-2">
+          </div>
+
+          <div className="flex shrink-0 justify-end gap-2">
             <Button
               type="button"
               variant="outline"

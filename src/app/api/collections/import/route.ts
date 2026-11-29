@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import pLimit from "p-limit";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
@@ -151,6 +152,9 @@ export async function POST(request: NextRequest) {
 
     // Wait for all bookmarks to be created
     await Promise.all(bookmarkPromises);
+
+    revalidateTag('collections');
+    revalidateTag('bookmarks');
 
     return NextResponse.json(
       {

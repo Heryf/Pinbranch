@@ -47,9 +47,8 @@ const CollectionGridCard = memo(function CollectionGridCard({
       onClick={handleClick}
       className={cn(
         "group relative flex flex-col items-center text-left gap-3 p-5 rounded-2xl",
-        "bg-card border border-border hover:border-primary/40",
-        "transition-all duration-300 ease-out",
-        "hover:-translate-y-1 hover:shadow-lg hover:shadow-primary/10",
+        "bg-card sketch-card",
+        "ease-out",
         "focus:outline-none focus:ring-2 focus:ring-primary/40"
       )}
     >
@@ -59,9 +58,12 @@ const CollectionGridCard = memo(function CollectionGridCard({
           <img
             src={collection.icon}
             alt={collection.name}
+            width={40}
+            height={40}
             className="w-10 h-10 object-contain"
             onError={() => setImgError(true)}
             loading="lazy"
+            decoding="async"
           />
         ) : (
           <Library className="w-7 h-7 text-primary/60" />

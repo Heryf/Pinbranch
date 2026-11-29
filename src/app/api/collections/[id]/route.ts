@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
@@ -79,6 +80,9 @@ export async function PATCH(
       data,
     });
 
+    revalidateTag('collections');
+    revalidateTag('bookmarks');
+
     // 安全：不回传密码明文
     const { password: _password, ...safeCollection } = collection;
     return NextResponse.json({
@@ -118,6 +122,9 @@ export async function DELETE(
       },
     });
 
+    revalidateTag('collections');
+    revalidateTag('bookmarks');
+
     return NextResponse.json({ message: "删除成功" });
   } catch (error) {
     console.error("Delete collection error:", error);
@@ -155,6 +162,9 @@ export async function PUT(request: Request) {
     );
 
     await prisma.$transaction(updates);
+
+    revalidateTag('collections');
+    revalidateTag('bookmarks');
 
     return NextResponse.json({ message: "排序已更新" });
   } catch (error) {

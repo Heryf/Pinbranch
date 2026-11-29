@@ -1,23 +1,20 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense, lazy, useRef } from "react";
+import { useState, useEffect, useCallback, Suspense, useRef } from "react";
 import { WebsiteSidebar } from "@/components/website/sidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { BookmarkGrid } from "@/components/bookmark/BookmarkGrid";
 import { Header } from "@/components/website/header";
 import { Footer } from "@/components/website/footer";
-import { GetStarted } from "@/components/website/get-started";
 import { BackToTop } from "@/components/website/back-to-top";
+import { DoodleDecor } from "@/components/website/doodle-decor";
 import { SearchBar } from "@/components/search/SearchBar";
 import { CollectionGrid } from "@/components/collection/CollectionGrid";
 import { Library } from "lucide-react";
 import { Collection } from "@prisma/client";
 import { useSettings } from "@/hooks/use-settings";
-
-// 懒加载 GetStarted，减小首屏 JS 体积
-const LazyGetStarted = lazy(() =>
-  import("@/components/website/get-started").then(m => ({ default: m.GetStarted }))
-);
+import { subscribeSync } from "@/lib/client/data-sync";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // 视图模式：home = 书签集首页；collection = 合集浏览
 type ViewMode = "home" | "collection";
@@ -81,6 +78,23 @@ function SearchParamsComponent() {
       setShowSearchPath(featureSettings.showSearchPath === 'true' || featureSettings.showSearchPath === true);
     }
   }, [featureSettings]);
+
+  // 后端内容（合集/文件夹/书签）在任何设备被改动时，近实时刷新当前视图
+  useEffect(() => {
+    const unsubscribe = subscribeSync((scope) => {
+      if (scope === 'settings') return;
+      fetch('/api/collections?publicOnly=true', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((data: Collection[]) => {
+          if (Array.isArray(data)) setCollections(data);
+          setRefreshTrigger((prev) => prev + 1);
+        })
+        .catch(() => {
+          // 网络抖动忽略，下一轮版本轮询会再次触发
+        });
+    });
+    return unsubscribe;
+  }, []);
 
   // 返回首页书签集：纯 setState，不修改 URL
   const goHome = useCallback(() => {
@@ -153,6 +167,8 @@ function SearchParamsComponent() {
     <div className="flex min-h-screen flex-col bg-background">
       <div className="flex flex-1">
         <SidebarProvider>
+          {/* 涂鸦装饰层：背景点缀，不参与交互 */}
+          <DoodleDecor />
           {isLoading && !collections.length ? (
             <div className="flex flex-1 items-center justify-center">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
@@ -168,6 +184,7 @@ function SearchParamsComponent() {
                 onGoHome={goHome}
                 collections={collections}
                 collectionsLoading={isLoading}
+                refreshTrigger={refreshTrigger}
               />
               <div className="flex flex-1 flex-col">
                 <Header
@@ -215,6 +232,7 @@ function SearchParamsComponent() {
                 onGoHome={goHome}
                 collections={collections}
                 collectionsLoading={isLoading}
+                refreshTrigger={refreshTrigger}
               />
               <div className="flex flex-1 flex-col">
                 <Header
@@ -266,7 +284,24 @@ function SearchParamsComponent() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-background text-foreground">Loading...</div>}>
+    <Suspense fallback={
+      <div className="flex min-h-screen items-center justify-center bg-background text-foreground">
+        {/* 首屏骨架：先出文件夹骨架，再出书签，降低感知等待 */}
+        <div className="w-full max-w-7xl space-y-6 px-6">
+          <Skeleton className="h-10 w-52 rounded-xl" />
+          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4">
+            {[...Array(8)].map((_, i) => (
+              <Skeleton key={i} className="h-[112px] rounded-xl" />
+            ))}
+          </div>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+            {[...Array(8)].map((_, i) => (
+              <Skeleton key={i} className="h-[90px] rounded-xl" />
+            ))}
+          </div>
+        </div>
+      </div>
+    }>
       <SearchParamsComponent />
     </Suspense>
   );

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
@@ -29,6 +30,9 @@ export async function PUT(request: Request) {
     );
 
     await prisma.$transaction(updates);
+
+    revalidateTag('collections');
+    revalidateTag('bookmarks');
 
     return NextResponse.json({ message: "排序已更新" });
   } catch (error) {

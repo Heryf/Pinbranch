@@ -9,6 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Card,
   CardContent,
   CardDescription,
@@ -58,6 +65,9 @@ export default function BasicSettingsPage() {
     googleAnalyticsId: "",
     clarityId: "",
     showSearchPath: "true",
+    folderDepthControl: "false",
+    folderMaxDepth: "3",
+    showCommunityLinks: "true",
   });
 
   // 加载设置数据
@@ -124,6 +134,11 @@ export default function BasicSettingsPage() {
     }));
   };
 
+  // 处理下拉选择（层级上限等数值型设置）
+  const handleSelectChange = (name: string, value: string) => {
+    setSettings((prev) => ({ ...prev, [name]: value }));
+  };
+
   // 提交表单
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,11 +174,14 @@ export default function BasicSettingsPage() {
               bilibiliUrl: settings.bilibiliUrl,
               zhihuUrl: settings.zhihuUrl,
               youtubeUrl: settings.youtubeUrl,
-              linkedinUrl: settings.linkedinUrl
+              linkedinUrl: settings.linkedinUrl,
+              showCommunityLinks: settings.showCommunityLinks ?? "true"
             };
           case "featureSettings":
             return {
               showSearchPath: settings.showSearchPath ?? "true",
+              folderDepthControl: settings.folderDepthControl ?? "false",
+              folderMaxDepth: settings.folderMaxDepth ?? "3",
             };
           default:
             return {};
@@ -340,8 +358,30 @@ export default function BasicSettingsPage() {
             <TabsContent value="socialMedia">
               <div className="space-y-4">
                 <p className="text-sm text-muted-foreground font-normal">
-                  社交媒体链接
+                  交流平台 / 社交媒体链接
                 </p>
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">前端展示入口</CardTitle>
+                    <CardDescription>
+                      开启后前端页脚展示「交流平台」入口；关闭后前端完全不渲染该区块（不是隐藏样式，而是不输出 DOM）。
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="showCommunityLinks" className="cursor-pointer">
+                        展示交流平台入口
+                      </Label>
+                      <Switch
+                        id="showCommunityLinks"
+                        checked={settings.showCommunityLinks !== "false"}
+                        onCheckedChange={(checked) =>
+                          handleSwitchChange("showCommunityLinks", checked)
+                        }
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
                 <SocialMediaCard
                   settings={settings}
                   handleChange={handleChange}
@@ -375,6 +415,52 @@ export default function BasicSettingsPage() {
                           handleSwitchChange("showSearchPath", checked)
                         }
                       />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">目录树层级上限</CardTitle>
+                    <CardDescription>
+                      默认限制 3 层，最高上限锁定 5 层（服务端强制，无法通过接口绕过）。
+                      关闭调节开关时固定为默认 3 层；开启后可选择 1~5 层。
+                      注意：调低上限不会删除已有的深层文件夹，只会阻止在其下继续新建或移动。
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="folderDepthControl" className="cursor-pointer">
+                        启用层级上限调节
+                      </Label>
+                      <Switch
+                        id="folderDepthControl"
+                        checked={settings.folderDepthControl === "true"}
+                        onCheckedChange={(checked) =>
+                          handleSwitchChange("folderDepthControl", checked)
+                        }
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <Label htmlFor="folderMaxDepth" className="cursor-pointer shrink-0">
+                        最大层级
+                      </Label>
+                      <Select
+                        value={String(settings.folderMaxDepth ?? "3")}
+                        onValueChange={(value) => handleSelectChange("folderMaxDepth", value)}
+                        disabled={settings.folderDepthControl !== "true"}
+                      >
+                        <SelectTrigger className="w-32" id="folderMaxDepth">
+                          <SelectValue placeholder="选择层级" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {[1, 2, 3, 4, 5].map((depth) => (
+                            <SelectItem key={depth} value={String(depth)}>
+                              {depth} 层
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   </CardContent>
                 </Card>

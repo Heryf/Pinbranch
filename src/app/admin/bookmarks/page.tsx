@@ -19,6 +19,7 @@ import { AdminHeader } from "@/components/admin/header";
 import { Fragment } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
+import { publishUpdate } from "@/lib/client/data-sync";
 
 interface Collection {
   id: string;
@@ -56,6 +57,8 @@ interface Folder {
 }
 
 export default function BookmarksPage() {
+  // 后台记住上次选中的集合（localStorage），刷新后仍停留同一集合
+  const LAST_COLLECTION_KEY = "pinbranch_admin_last_collection";
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isCreateFolderDialogOpen, setIsCreateFolderDialogOpen] = useState(false);
   const [collections, setCollections] = useState<Collection[]>([]);
@@ -88,27 +91,45 @@ export default function BookmarksPage() {
       const response = await fetch("/api/collections", { cache: 'no-store' });
       const data = await response.json();
       setCollections(data);
-      
-      // 获取 URL 中的 collection 参数
-      const collectionId = searchParams.get("collection");
-      
-      // 如果 URL 中有 collection 参数，则使用该值
-      // 否则，如果有集合数据，则使用第一个集合的 ID
-      if (collectionId) {
-        setSelectedCollectionId(collectionId);
+
+      // 默认选中集合三级回退（不再无条件落到 data[0]）：
+      // 1) URL ?collection=（需存在于返回列表中，防伪造/已删集合）
+      // 2) localStorage 记住的上次选择
+      // 3) API 稳定排序（sortOrder asc + createdAt asc）后的第一条
+      const urlCollectionId = searchParams.get("collection");
+      let targetId: string | undefined;
+
+      if (urlCollectionId && data.some((c: Collection) => c.id === urlCollectionId)) {
+        targetId = urlCollectionId;
+      } else {
+        try {
+          const lastId = localStorage.getItem(LAST_COLLECTION_KEY);
+          if (lastId && data.some((c: Collection) => c.id === lastId)) {
+            targetId = lastId;
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (!targetId && data.length > 0) {
+        targetId = data[0].id;
+      }
+
+      if (targetId) {
+        setSelectedCollectionId(targetId);
+        try {
+          localStorage.setItem(LAST_COLLECTION_KEY, targetId);
+        } catch {
+          // ignore
+        }
+        // URL 缺参时用 replace 补齐，不产生多余历史记录
+        if (searchParams.get("collection") !== targetId) {
+          router.replace(`/admin/bookmarks?collection=${targetId}`);
+        }
         Promise.all([
-          fetchBookmarks(collectionId),
-          fetchFolders(collectionId),
-          fetchAllFolders(collectionId)
-        ]);
-      } else if (data.length > 0) {
-        const firstCollectionId = data[0].id;
-        setSelectedCollectionId(firstCollectionId);
-        router.push(`/admin/bookmarks?collection=${firstCollectionId}`);
-        Promise.all([
-          fetchBookmarks(firstCollectionId),
-          fetchFolders(firstCollectionId),
-          fetchAllFolders(firstCollectionId)
+          fetchBookmarks(targetId),
+          fetchFolders(targetId),
+          fetchAllFolders(targetId)
         ]);
       }
     } catch (error) {
@@ -351,6 +372,12 @@ export default function BookmarksPage() {
             value={selectedCollectionId}
             onValueChange={(value) => {
               setSelectedCollectionId(value);
+              // 记住本次选择，刷新后停留同一集合
+              try {
+                localStorage.setItem(LAST_COLLECTION_KEY, value);
+              } catch {
+                // ignore
+              }
               router.push(`/admin/bookmarks?collection=${value}`);
               Promise.all([
                 fetchBookmarks(value),
@@ -515,6 +542,8 @@ export default function BookmarksPage() {
               fetchBookmarks(selectedCollectionId);
               fetchFolders(selectedCollectionId);
             }
+            // 内容变更广播：同浏览器其他标签页毫秒级刷新，其他设备走 3s 版本轮询
+            void publishUpdate('content');
           }}
         />
 
@@ -549,6 +578,9 @@ export default function BookmarksPage() {
             // 后台再与服务端对齐（若接口异常，以服务端返回为准）
             fetchFolders(selectedCollectionId);
             fetchAllFolders(selectedCollectionId);
+
+            // 内容变更广播：同浏览器其他标签页毫秒级刷新，其他设备走 3s 版本轮询
+            void publishUpdate('content');
           }}
         />
       </main>

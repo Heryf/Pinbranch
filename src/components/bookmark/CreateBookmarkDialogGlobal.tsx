@@ -1,4 +1,6 @@
 "use client";
+import { toast } from "sonner";
+import { useUrlInfo } from "@/hooks/use-url-info";
 
 import { useState, useEffect } from "react";
 import {
@@ -10,7 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { AutoTextarea } from "@/components/ui/auto-textarea";
 import {
   Select,
   SelectContent,
@@ -57,14 +59,6 @@ interface CreateBookmarkDialogGlobalProps {
   onSuccess?: (folderId?: string) => void;
 }
 
-interface UrlInfo {
-  title: string;
-  description: string;
-  icon: string;
-  icons: string[];
-  error?: string;
-}
-
 export default function CreateBookmarkDialogGlobal({
   open,
   onOpenChange,
@@ -88,16 +82,12 @@ export default function CreateBookmarkDialogGlobal({
     sortOrder: 0
   });
 
-  // 添加新的状态
-  const [hasLoadedInfo, setHasLoadedInfo] = useState(false);
-
-  // 添加 availableIcons 状态
-  const [availableIcons, setAvailableIcons] = useState<string[]>([]);
+    const { fetching, hasFetched, hasLoadedInfo, availableIcons, fetchInfo, reset } = useUrlInfo(setFormData);
 
   // 修改 useEffect，当对话框关闭时重置所有状态
   useEffect(() => {
     if (!open) {
-      setHasLoadedInfo(false);
+      reset();
       setError("");
       setFormData({
         title: "",
@@ -111,7 +101,7 @@ export default function CreateBookmarkDialogGlobal({
         sortOrder: 0
       });
     }
-  }, [open, defaultCollectionId, defaultFolderId]);
+  }, [open, defaultCollectionId, defaultFolderId, reset]);
 
   // 初始化时获取集合列表
   useEffect(() => {
@@ -149,6 +139,26 @@ export default function CreateBookmarkDialogGlobal({
 
   // 在组件内部，我们将使用 props 中的 open 和 onOpenChange，而不是创建新的状态
   const [popoverOpen, setPopoverOpen] = useState(false);
+
+  // 抓取只做「立即回填默认值 → 后台静默替换」，失败仅轻提示，不阻塞手填与保存
+  const handleGetInfo = async () => {
+    if (!formData.url) {
+      setError("请输入网址");
+      return;
+    }
+    try {
+      const parsed = new URL(formData.url);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error();
+    } catch {
+      setError("请输入有效的网址，例如 https://example.com");
+      return;
+    }
+    setError("");
+    const info = await fetchInfo(formData.url);
+    if (info === null) { // undefined = 已取消/被取代的请求，静默不提示
+      toast.info("获取超时或失败，已填入域名与默认图标，可手动修改后保存");
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -237,15 +247,6 @@ export default function CreateBookmarkDialogGlobal({
   };
 
   // 添加 URL 验证函数
-  const isValidUrl = (url: string) => {
-    try {
-      new URL(url);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
   // 如果没有书签集合,显示提示信息
   if (collections.length === 0) {
     return (
@@ -270,18 +271,21 @@ export default function CreateBookmarkDialogGlobal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent className="w-[min(560px,calc(100vw-32px))]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>新建书签</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
           {error && (
-            <div className="text-sm text-red-500 p-2 bg-red-50 rounded">
+            <div className="shrink-0 text-sm text-red-500 p-2 bg-red-50 rounded">
               {error}
             </div>
           )}
-          
+
+          {/* 字段滚动区：唯一滚动上下文，footer 常驻可见 */}
+          <div className="flex min-h-0 flex-1 flex-col space-y-4 overflow-y-auto overscroll-contain pr-1">
+
           <div className="space-y-2">
             <Label>合集</Label>
             <Select
@@ -311,9 +315,11 @@ export default function CreateBookmarkDialogGlobal({
                   variant="outline"
                   role="combobox"
                   aria-expanded={popoverOpen}
-                  className="w-full justify-between"
+                  className="w-full min-w-0 justify-between"
                 >
-                  {folders.find(f => f.id === formData.folderId)?.displayName || "选择文件夹"}
+                  <span className="min-w-0 flex-1 truncate text-left">
+                    {folders.find(f => f.id === formData.folderId)?.displayName || "选择文件夹"}
+                  </span>
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>
               </PopoverTrigger>
@@ -351,8 +357,8 @@ export default function CreateBookmarkDialogGlobal({
                               formData.folderId === folder.id ? "opacity-100" : "opacity-0"
                             )}
                           />
-                          <Folder className="mr-2 h-4 w-4" />
-                          <span>{folder.displayName}</span>
+                          <Folder className="mr-2 h-4 w-4 shrink-0" />
+                          <span className="min-w-0 flex-1 truncate">{folder.displayName}</span>
                         </CommandItem>
                       ))}
                     </CommandGroup>
@@ -391,7 +397,7 @@ export default function CreateBookmarkDialogGlobal({
 
               <div className="space-y-2">
                 <Label>描述</Label>
-                <Textarea
+                <AutoTextarea
                   value={formData.description}
                   onChange={(e) =>
                     setFormData((prev) => ({ ...prev, description: e.target.value }))
@@ -402,7 +408,7 @@ export default function CreateBookmarkDialogGlobal({
               <div className="space-y-2">
                 <Label>图标地址</Label>
                 <div className="flex gap-2">
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <Input
                       type="url"
                       value={formData.icon}
@@ -412,7 +418,7 @@ export default function CreateBookmarkDialogGlobal({
                     />
                   </div>
                   {formData.icon && (
-                    <div className="flex items-center">
+                    <div className="flex shrink-0 items-center">
                       <img
                         src={formData.icon}
                         alt="Icon preview"
@@ -454,7 +460,9 @@ export default function CreateBookmarkDialogGlobal({
             </>
           )}
 
-          <div className="flex justify-end gap-2">
+          </div>
+
+                    <div className="flex shrink-0 justify-end gap-2">
             <Button
               type="button"
               variant="outline"
@@ -465,57 +473,23 @@ export default function CreateBookmarkDialogGlobal({
             >
               取消
             </Button>
-            <Button 
-              type="submit" 
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleGetInfo}
+              disabled={fetching}
+            >
+              {fetching ? "获取中..." : (hasFetched ? "重新获取" : "获取信息")}
+            </Button>
+            <Button
+              type="submit"
               disabled={loading}
-              onClick={async (e) => {
+              onClick={(e) => {
                 e.preventDefault();
-                
-                if (!formData.url) {
-                  setError("请输入网址");
-                  return;
-                }
-
-                if (!isValidUrl(formData.url)) {
-                  setError("请输入有效的网址，例如 https://example.com");
-                  return;
-                }
-
-                if (!hasLoadedInfo) {
-                  try {
-                    setLoading(true);
-                    const response = await fetch("/api/url-info", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ url: formData.url }),
-                    });
-                    
-                    const data: UrlInfo = await response.json();
-                    
-                    if (!response.ok) {
-                      throw new Error(data.error || "获取网址信息失败");
-                    }
-                    
-                    setFormData(prev => ({
-                      ...prev,
-                      title: data.title || prev.title,
-                      description: data.description || prev.description,
-                      icon: data.icon || prev.icon,
-                    }));
-                    setAvailableIcons(data.icons || []);
-                    setHasLoadedInfo(true);
-                  } catch (error) {
-                    console.error("Failed to get URL information:", error);
-                    setError(error instanceof Error ? error.message : "获取网址信息失败");
-                  } finally {
-                    setLoading(false);
-                  }
-                } else {
-                  handleSubmit(e);
-                }
+                handleSubmit(e);
               }}
             >
-              {loading ? "处理中..." : (hasLoadedInfo ? "创建" : "获取信息")}
+              {loading ? "保存中..." : "创建"}
             </Button>
           </div>
         </form>

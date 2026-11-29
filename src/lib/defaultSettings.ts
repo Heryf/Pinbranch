@@ -31,7 +31,7 @@ export const defaultSettings: SettingItem[] = [
   },
   {
     key: "copyrightText",
-    value: "© 2024 Pintree. All rights reserved.",
+    value: "© 2026 Pinbranch. All rights reserved.",
     type: "string",
     group: "basic",
     description: "版权信息"
@@ -43,68 +43,74 @@ export const defaultSettings: SettingItem[] = [
     group: "basic",
     description: "联系邮箱"
   },
+  {
+    key: "showCommunityLinks",
+    value: "true",
+    type: "boolean",
+    group: "basic",
+    description: "前端展示交流平台入口（关闭后前端不渲染该区块）"
+  },
 
-
-  // 社交媒体链接
+  // 社交媒体 / 交流平台链接
   {
     key: "githubUrl",
-    value: "https://github.com/Pintree-io/pintree",
+    value: "https://github.com/Heryf/Pinbranch",
     type: "string",
     group: "basic",
     description: "GitHub链接"
   },
   {
     key: "discordUrl",
-    value: "https://discord.gg/gJTrkHFg",
+    value: "",
     type: "string",
     group: "basic",
-    description: "Discord链接"
+    description: "Discord交流群链接"
   },
   {
     key: "twitterUrl",
-    value: "https://x.com/pintree_io",
+    value: "",
     type: "string",
     group: "basic",
     description: "Twitter链接"
   },
   {
     key: "youtubeUrl",
-    value: "https://www.youtube.com/channel/UCMvuKFthQyn4eKgJwklOMrw",
+    value: "",
     type: "string",
     group: "basic",
     description: "YouTube频道链接"
   },
   {
     key: "linkedinUrl",
-    value: "https://linkedin.com/company/pintree",
+    value: "",
     type: "string",
     group: "basic",
     description: "LinkedIn链接"
   },
   {
     key: "weixinUrl",
-    value: "https://weixin.qq.com/pintree",
+    value: "",
     type: "string",
     group: "basic",
     description: "微信公众号链接"
   },
   {
     key: "weiboUrl",
-    value: "https://weibo.com/pintree",
+    value: "",
     type: "string",
     group: "basic",
     description: "微博主页链接"
   },
   {
     key: "bilibiliUrl",
-    value: "https://dribbble.com/Pintree",
+    value: "",
     type: "string",
     group: "basic",
     description: "B站主页链接"
   },
   {
     key: "zhihuUrl",
-    value: "https://zhihu.com/people/pintree",
+    value: "",
     type: "string",
     group: "basic",
     description: "知乎主页链接"
@@ -113,28 +119,28 @@ export const defaultSettings: SettingItem[] = [
   // SEO设置
   {
     key: "description",
-    value: "Organize, manage and share your bookmarks efficiently with Pintree. Features AI-powered organization, custom collections, and seamless bookmark sharing for enhanced productivity.",
+    value: "Pinbranch - 一个简洁高效的书签导航与管理平台",
     type: "string",
     group: "seo",
     description: "网站描述"
   },
   {
     key: "keywords",
-    value: "bookmark manager, bookmark organizer, bookmark collections, bookmark sharing, productivity tools, website organization, link management, bookmark tags, AI bookmarking, digital organization",
+    value: "书签管理, 书签导航, Pinbranch, bookmark manager, navigation",
     type: "string",
     group: "seo",
     description: "关键词(用逗号分隔)"
   },
   {
     key: "siteUrl",
-    value: "https://pintree.io",
+    value: "https://heryf.ccwu.cc",
     type: "string",
     group: "seo",
     description: "网站URL"
   },
   {
     key: "ogImage",
-    value: "https://pintree.io/og-image.png",
+    value: "/og-image.png",
     type: "string",
     group: "seo",
     description: "社交分享图片"
@@ -148,7 +154,7 @@ export const defaultSettings: SettingItem[] = [
   },
   {
     key: "author",
-    value: "Pintree Team",
+    value: "Pinbranch",
     type: "string",
     group: "seo",
     description: "作者信息"
@@ -184,6 +190,20 @@ export const defaultSettings: SettingItem[] = [
     type: "boolean",
     group: "feature",
     description: "搜索结果中显示书签所在路径"
+  },
+  {
+    key: "folderDepthControl",
+    value: "false",
+    type: "boolean",
+    group: "feature",
+    description: "启用目录层级上限调节（关闭时固定为默认 3 层）"
+  },
+  {
+    key: "folderMaxDepth",
+    value: "3",
+    type: "number",
+    group: "feature",
+    description: "目录树最大层级（可设 1~5，硬上限锁定 5 层）"
   },
 ];
 

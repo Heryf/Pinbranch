@@ -5,76 +5,79 @@
 @layer base {
   :root {
     color-scheme: light;
-    /* 柔和护眼浅色调：暖米白替代纯白，降低刺眼感 */
-    --background: 42 30% 96%;
-    --foreground: 220 15% 15%;
-    --card: 40 33% 99%;
-    --card-foreground: 220 15% 15%;
-    --popover: 40 33% 99%;
-    --popover-foreground: 220 15% 15%;
-    --primary: 155 65% 45%;
+    /* ====== 涂鸦简约风（Doodle / Sketch）======
+       米白纸感底色 + 近黑墨色描边 + 荧光绿点缀，参考 Phosphor 手绘风 */
+    --background: 50 14% 91%;
+    --foreground: 230 15% 14%;
+    --card: 50 20% 97%;
+    --card-foreground: 230 15% 14%;
+    --popover: 50 20% 97%;
+    --popover-foreground: 230 15% 14%;
+    --primary: 75 50% 38%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 40 15% 93%;
-    --secondary-foreground: 220 15% 15%;
-    --muted: 40 15% 93%;
-    --muted-foreground: 220 9% 42%;
-    --accent: 42 25% 90%;
-    --accent-foreground: 220 15% 15%;
-    --destructive: 0 84.2% 60.2%;
+    --secondary: 50 12% 86%;
+    --secondary-foreground: 230 15% 14%;
+    --muted: 50 12% 86%;
+    --muted-foreground: 230 8% 42%;
+    --accent: 75 45% 85%;
+    --accent-foreground: 230 15% 14%;
+    --destructive: 0 84.2% 55%;
     --destructive-foreground: 0 0% 98%;
-    --border: 40 12% 87%;
-    --input: 40 12% 87%;
-    --ring: 155 65% 45%;
-    --radius: 0.5rem;
-    --chart-1: 12 76% 61%;
+    /* 深描边：涂鸦手绘感的墨线边框 */
+    --border: 230 10% 32%;
+    --input: 230 10% 32%;
+    --ring: 75 50% 38%;
+    --radius: 0.75rem;
+    --chart-1: 75 50% 38%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
-    --sidebar-background: 42 25% 94%;
-    --sidebar-foreground: 220 15% 20%;
-    --sidebar-primary: 155 65% 45%;
+    --chart-4: 43 74% 60%;
+    --chart-5: 27 87% 62%;
+    --sidebar-background: 50 14% 89%;
+    --sidebar-foreground: 230 15% 18%;
+    --sidebar-primary: 75 50% 34%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 40 15% 90%;
-    --sidebar-accent-foreground: 220 15% 15%;
-    --sidebar-border: 40 12% 87%;
-    --sidebar-ring: 155 65% 45%;
+    --sidebar-accent: 75 45% 84%;
+    --sidebar-accent-foreground: 75 50% 28%;
+    --sidebar-border: 230 10% 32%;
+    --sidebar-ring: 75 50% 38%;
   }
 
   .dark {
     color-scheme: dark;
-    --background: 220 20% 10%;
-    --foreground: 210 15% 92%;
-    --card: 220 15% 14%;
-    --card-foreground: 210 15% 92%;
-    --popover: 220 15% 12%;
-    --popover-foreground: 210 15% 92%;
-    --primary: 155 65% 55%;
-    --primary-foreground: 220 20% 8%;
-    --secondary: 220 15% 16%;
-    --secondary-foreground: 210 15% 92%;
-    --muted: 220 15% 16%;
-    --muted-foreground: 210 12% 60%;
-    --accent: 155 50% 18%;
-    --accent-foreground: 210 15% 92%;
-    --destructive: 0 62.8% 35%;
+    /* 涂鸦风暗色：深炭纸底 + 浅色墨线 + 荧光绿高亮 */
+    --background: 230 15% 8%;
+    --foreground: 60 10% 90%;
+    --card: 230 13% 12%;
+    --card-foreground: 60 10% 90%;
+    --popover: 230 13% 12%;
+    --popover-foreground: 60 10% 90%;
+    --primary: 75 55% 55%;
+    --primary-foreground: 230 20% 10%;
+    --secondary: 230 12% 17%;
+    --secondary-foreground: 60 10% 90%;
+    --muted: 230 12% 17%;
+    --muted-foreground: 230 10% 62%;
+    --accent: 75 25% 22%;
+    --accent-foreground: 75 40% 85%;
+    --destructive: 0 62.8% 40%;
     --destructive-foreground: 0 85.7% 97.3%;
-    --border: 220 15% 20%;
-    --input: 220 15% 20%;
-    --ring: 155 65% 55%;
-    --chart-1: 150 60% 55%;
+    --border: 230 10% 30%;
+    --input: 230 10% 30%;
+    --ring: 75 55% 55%;
+    --chart-1: 75 55% 55%;
     --chart-2: 160 60% 50%;
     --chart-3: 30 80% 55%;
     --chart-4: 280 65% 60%;
     --chart-5: 340 75% 55%;
-    --sidebar-background: 220 20% 10%;
-    --sidebar-foreground: 210 12% 80%;
-    --sidebar-primary: 155 65% 55%;
-    --sidebar-primary-foreground: 220 20% 8%;
-    --sidebar-accent: 220 15% 16%;
-    --sidebar-accent-foreground: 210 15% 92%;
-    --sidebar-border: 220 15% 18%;
-    --sidebar-ring: 155 65% 55%;
+    --sidebar-background: 230 15% 9%;
+    --sidebar-foreground: 60 10% 85%;
+    --sidebar-primary: 75 55% 55%;
+    --sidebar-primary-foreground: 230 20% 10%;
+    --sidebar-accent: 75 25% 20%;
+    --sidebar-accent-foreground: 75 45% 80%;
+    --sidebar-border: 230 10% 28%;
+    --sidebar-ring: 75 55% 55%;
   }
 }
 
@@ -90,7 +93,37 @@
   body {
     @apply bg-background text-foreground;
     min-height: 100vh;
+    /* 涂鸦点阵底纹：极淡的墨点方格，纸面手账质感（暗色下自动变为微光点） */
+    background-image: radial-gradient(hsl(var(--foreground) / 0.05) 1px, transparent 1.4px);
+    background-size: 22px 22px;
   }
+}
+
+/* ====== 涂鸦简约风工具类 ====== */
+/* 手绘卡片：墨线描边 + 硬阴影，hover 时卡片抬起、阴影变荧光绿 */
+.sketch-card {
+  border: 1.5px solid hsl(var(--foreground) / 0.8);
+  box-shadow: 3px 3px 0 0 hsl(var(--foreground) / 0.75);
+  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out, background-color 0.2s ease-out;
+}
+.sketch-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0 0 hsl(var(--primary));
+}
+
+/* 手绘波浪下划线：用 mask 绘制，颜色自动跟随 primary（亮暗主题都适配） */
+.doodle-underline::after {
+  content: "";
+  display: block;
+  height: 5px;
+  margin-top: 3px;
+  background-color: hsl(var(--primary));
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='5' viewBox='0 0 48 5'%3E%3Cpath d='M1 3.5 Q7 0.5 13 3.5 T25 3.5 T37 3.5 T47 3.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  -webkit-mask-repeat: repeat-x;
+  -webkit-mask-size: 48px 5px;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='5' viewBox='0 0 48 5'%3E%3Cpath d='M1 3.5 Q7 0.5 13 3.5 T25 3.5 T37 3.5 T47 3.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  mask-repeat: repeat-x;
+  mask-size: 48px 5px;
 }
 
 /* ====== 主题切换闪烁修复 ====== */
@@ -114,4 +147,196 @@ html.theme-switching *::after {
 
 .hide-scrollbar::-webkit-scrollbar {
   display: none;             /* Chrome, Safari and Opera */
+}
+
+/* ==========================================================================
+   pb-folder —— 书签集文件夹卡片（任务 B）
+   BEM 命名，全部类名 pb- 前缀；只用 CSS transition，不引 JS 动画库/图片/字体。
+   配色零字面色值：一律由 --pb-folder-color 与 color-mix() 派生。
+   ========================================================================== */
+:root      { --pb-paper: hsl(var(--card)); }
+.dark      { --pb-paper: hsl(var(--card)); }
+
+/* 网格项：三处 overflow 全部 visible，p3 展开后顶部超出 8px 也不会被切 */
+.pb-folder-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow: visible;
+}
+
+/* 容器 132×112；isolation 建栈，不叠 translateZ(0) */
+.pb-folder {
+  position: relative;
+  display: block;
+  width: 132px;
+  height: 112px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  isolation: isolate;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pb-folder:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 4px;
+  border-radius: 9px;
+}
+/* 桌面 :active 只缩放容器，不触发纸张展开 */
+.pb-folder:active {
+  transform: scale(.98);
+  transition: transform 200ms ease-out;
+}
+
+/* ---- 几何：tab / back / front ---- */
+.pb-folder__tab {
+  position: absolute; left: 0; top: 0;
+  width: 54px; height: 26px;
+  border-radius: 8px 8px 0 0;
+  background: var(--pb-folder-color);
+  opacity: .30;
+  z-index: 1;
+}
+.pb-folder__back {
+  position: absolute; left: 0; top: 10px;
+  width: 132px; height: 90px;
+  border-radius: 9px;
+  background: var(--pb-folder-color);
+  opacity: .74;
+  z-index: 2;
+}
+.pb-folder__front {
+  position: absolute; left: 0; bottom: 0;
+  width: 132px; height: 76px;              /* top = 36 */
+  border-radius: 9px;
+  background: var(--pb-folder-color);
+  opacity: .74;
+  z-index: 6;
+  transform-origin: bottom center;
+  transform: translateY(0);
+  box-shadow: 0 10px 18px color-mix(in srgb, var(--pb-folder-color) 35%, transparent);
+  transition: transform 340ms cubic-bezier(.2, .9, .25, 1);
+}
+/* front 顶部 15px 高光带 */
+.pb-folder__front::before {
+  content: "";
+  position: absolute; left: 0; top: 0;
+  width: 100%; height: 15px;
+  border-radius: 9px 9px 0 0;
+  background: color-mix(in srgb, var(--pb-folder-color) 60%, #fff);
+  opacity: 1;
+}
+
+/* ---- 几何：三张纸（关闭态纸顶 = 36 = front 顶，零露出）---- */
+.pb-folder__paper {
+  position: absolute; left: 50%; bottom: 0;
+  width: 106px; height: 76px;
+  margin-left: -53px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--pb-folder-color) 22%, transparent);
+  background: var(--pb-paper, #FFFEFB);
+  transform-origin: bottom center;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px 0;
+  transition: transform 420ms cubic-bezier(.34, 1.28, .58, 1);
+}
+.pb-folder__paper--1 { z-index: 3; transform: translate(0px, 6px)  rotate(-1deg)  scale(.90); transition-delay: 80ms; }
+.pb-folder__paper--2 {
+  z-index: 4;
+  background: color-mix(in srgb, var(--pb-paper, #FFFEFB) 92%, var(--pb-folder-color));
+  transform: translate(0px, 3px)  rotate(.8deg)  scale(.95);
+  transition-delay: 40ms;
+}
+.pb-folder__paper--3 { z-index: 5; transform: translate(0px, 0px)  rotate(-.4deg) scale(1);   transition-delay: 0ms; }
+
+/* 纸张内容：4 条横线，宽 56 / 84 / 68 / 44% */
+.pb-folder__paper i {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--pb-folder-color);
+  opacity: .38;
+}
+.pb-folder__paper i:nth-child(1) { width: 56%; }
+.pb-folder__paper i:nth-child(2) { width: 84%; }
+.pb-folder__paper i:nth-child(3) { width: 68%; }
+.pb-folder__paper i:nth-child(4) { width: 44%; }
+
+/* ---- 展开终态：只动 transform，40ms 节奏，末张 500ms 落定 ---- */
+.pb-folder.is-open .pb-folder__front    { transform: translateY(8px); }
+.pb-folder.is-open .pb-folder__paper--3 { transform: translate(-6px, -44px) rotate(-4deg) scale(1); }
+.pb-folder.is-open .pb-folder__paper--2 { transform: translate(0px,  -30px) rotate(-1deg) scale(1); }
+.pb-folder.is-open .pb-folder__paper--1 { transform: translate(6px,   -16px) rotate(3deg)  scale(1); }
+
+/* 桌面 hover：仅 hover 能力设备生效，避免触屏模拟 :hover 造成点击闪动 */
+@media (hover: hover) {
+  .pb-folder:hover .pb-folder__front    { transform: translateY(8px); }
+  .pb-folder:hover .pb-folder__paper--3 { transform: translate(-6px, -44px) rotate(-4deg) scale(1); }
+  .pb-folder:hover .pb-folder__paper--2 { transform: translate(0px,  -30px) rotate(-1deg) scale(1); }
+  .pb-folder:hover .pb-folder__paper--1 { transform: translate(6px,   -16px) rotate(3deg)  scale(1); }
+  .pb-folder:hover .pb-folder__front,
+  .pb-folder:hover .pb-folder__paper    { will-change: transform; }
+}
+/* will-change 常驻会炸合成层：只在 is-open / hover 时挂 */
+.pb-folder.is-open .pb-folder__front,
+.pb-folder.is-open .pb-folder__paper { will-change: transform; }
+
+/* 深色主题：三层各 +0.06，避免糊成一块 */
+.dark .pb-folder__tab   { opacity: .36; }
+.dark .pb-folder__back  { opacity: .80; }
+.dark .pb-folder__front { opacity: .80; }
+
+/* 减弱动效：只压缩时长，保留 hover/展开终态，纸张不会停在关闭位置 */
+@media (prefers-reduced-motion: reduce) {
+  .pb-folder,
+  .pb-folder__front,
+  .pb-folder__paper { transition-duration: 1ms !important; transition-delay: 0ms !important; }
+}
+
+/* ---- 文字层（在 button 之外，不参与纸张层叠）---- */
+.pb-folder__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+}
+.pb-folder__name {
+  display: block;
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .875rem;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+.pb-folder__lock {
+  display: inline-block;
+  width: 12px; height: 12px;
+  margin-right: 4px;
+  vertical-align: -2px;
+  color: hsl(var(--primary));
+}
+.pb-folder__count {
+  font-size: .75rem;
+  color: hsl(var(--muted-foreground));
+}
+
+/* ---- 列表 → 详情视图过渡：180ms，淡入 + 上移 6px；返回反向 ---- */
+@keyframes pb-view-enter { from { opacity: 0; transform: translateY(6px);  } to { opacity: 1; transform: translateY(0); } }
+@keyframes pb-view-back  { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+.pb-view       { animation: pb-view-enter 180ms ease-out both; }
+.pb-view--back { animation-name: pb-view-back; }
+@media (prefers-reduced-motion: reduce) {
+  .pb-view { animation-duration: 1ms !important; }
 }

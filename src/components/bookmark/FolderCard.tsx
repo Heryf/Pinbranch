@@ -82,8 +82,8 @@ function FolderCardInner({
           <defs>
             {/* 文件夹主体渐变 */}
             <linearGradient id={folderBodyId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={isHovered ? "#34d399" : "#6ee7b7"} />
-              <stop offset="100%" stopColor={isHovered ? "#059669" : "#10b981"} />
+              <stop offset="0%" stopColor={isHovered ? "#9db83a" : "#bcd75a"} />
+              <stop offset="100%" stopColor={isHovered ? "#7f9926" : "#9db83a"} />
             </linearGradient>
             {/* 文件夹盖子渐变 */}
             <linearGradient id={folderTabId} x1="0" y1="0" x2="0" y2="1">
@@ -229,7 +229,7 @@ function FolderCardInner({
               width="28"
               height="2.5"
               rx="1.25"
-              fill="#10b981"
+              fill="#7f9926"
               opacity={isHovered ? "0.6" : "0"}
               className="transition-all duration-500 ease-out"
             />

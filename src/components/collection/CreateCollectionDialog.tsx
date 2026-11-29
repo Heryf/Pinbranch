@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { Textarea } from "@/components/ui/textarea";
+import { AutoTextarea } from "@/components/ui/auto-textarea";
 
 
 interface CreateCollectionDialogProps {
@@ -107,12 +107,14 @@ export function CreateCollectionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent className="w-[min(560px,calc(100vw-32px))]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>创建书签合集</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
+          {/* 字段滚动区：唯一滚动上下文，footer 常驻可见 */}
+          <div className="flex min-h-0 flex-1 flex-col space-y-4 overflow-y-auto overscroll-contain pr-1">
           <div className="space-y-2">
             <Label>名称</Label>
             <Input
@@ -159,7 +161,7 @@ export function CreateCollectionDialog({
           </div> */}
           <div className="space-y-2">
             <Label>描述</Label>
-            <Textarea
+            <AutoTextarea
               value={formData.description}
               onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
               placeholder="输入合集描述"
@@ -176,7 +178,9 @@ export function CreateCollectionDialog({
             />
           </div>
 
-          <div className="flex justify-end space-x-2">
+          </div>
+
+          <div className="flex shrink-0 justify-end space-x-2">
             <Button
               type="button"
               variant="outline"

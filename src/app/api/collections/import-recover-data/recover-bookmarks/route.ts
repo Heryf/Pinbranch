@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { ExportedBookmark } from "../../[id]/export/route";
 import pLimit from "p-limit";
@@ -62,6 +63,9 @@ export async function POST(
         })
       )
     );
+
+    revalidateTag('collections');
+    revalidateTag('bookmarks');
 
     return NextResponse.json({
       message: "书签导入成功",

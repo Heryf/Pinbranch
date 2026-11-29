@@ -1,16 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getSettingImages } from '@/actions/get-setting-image';
+import { useServerSettingImageId } from '@/components/providers/SiteSettingsProvider';
+import { subscribeSync } from '@/lib/client/data-sync';
 
 type Image = {
   id: string;
   url: string;
-}
+};
 
-// sessionStorage 缓存（30 秒有效 - 缩短 TTL 确保后台修改快速生效）
+// v2 前缀主动弃用旧缓存；实时性由 data-sync 保证，缓存只负责首帧秒开
 const IMG_CACHE_TTL = 30 * 1000;
-const IMG_CACHE_PREFIX = 'pintree_img_';
-// 与 useSettings 共用的更新事件
-const SETTINGS_UPDATED_EVENT = 'pintree-settings-updated';
+const IMG_CACHE_PREFIX = 'pinbranch_img_v2_';
+const LEGACY_PREFIXES = ['pintree_img_', 'pinbranch_img_v2_'];
 
 function getImgCache(key: string): string[] | null {
   if (typeof window === 'undefined') return null;
@@ -46,79 +47,102 @@ function clearImgCache() {
     const keysToRemove: string[] = [];
     for (let i = 0; i < sessionStorage.length; i++) {
       const key = sessionStorage.key(i);
-      if (key && key.startsWith(IMG_CACHE_PREFIX)) {
+      if (key && LEGACY_PREFIXES.some((prefix) => key.startsWith(prefix))) {
         keysToRemove.push(key);
       }
     }
-    keysToRemove.forEach(k => sessionStorage.removeItem(k));
+    keysToRemove.forEach((k) => sessionStorage.removeItem(k));
   } catch {
     // ignore
   }
 }
 
 export const useSettingImages = (settingKey: string) => {
-  const [imagesData, setImagesData] = useState<Image[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // 服务端首帧直出的图片 ID：有值时无需等待 server action，Logo 不闪骨架
+  const serverImageId = useServerSettingImageId(settingKey);
+  const initialImages: Image[] = serverImageId
+    ? [{ id: serverImageId, url: `/api/images/${serverImageId}` }]
+    : [];
+
+  const [imagesData, setImagesData] = useState<Image[]>(initialImages);
+  const [isLoading, setIsLoading] = useState(!serverImageId);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchImages = useCallback(async (force = false) => {
-    // SWR 模式：先返回缓存再后台异步刷新
-    if (!force) {
-      const cachedIds = getImgCache(settingKey);
-      if (cachedIds) {
-        setImagesData(cachedIds.map(id => ({ id, url: `/api/images/${id}` })));
-        setIsLoading(false);
-        // 后台异步刷新
-        try {
-          const result = await getSettingImages(settingKey);
-          if (result.success) {
-            const ids = result.imageIds || [];
-            setImagesData(ids.map((id: string) => ({ id, url: `/api/images/${id}` })));
-            setImgCache(settingKey, ids);
-            setError(null);
+  const fetchImages = useCallback(
+    async (force = false) => {
+      if (!force) {
+        const cachedIds = getImgCache(settingKey);
+        if (cachedIds) {
+          setImagesData(cachedIds.map((id) => ({ id, url: `/api/images/${id}` })));
+          setIsLoading(false);
+          try {
+            const result = await getSettingImages(settingKey);
+            if (result.success) {
+              const ids = result.imageIds || [];
+              setImagesData(ids.map((id: string) => ({ id, url: `/api/images/${id}` })));
+              setImgCache(settingKey, ids);
+              setError(null);
+            }
+          } catch {
+            /* ignore */
           }
-        } catch {/* ignore */}
-        return;
+          return;
+        }
+        // 服务端已给首帧数据，后台静默校验即可
+        if (serverImageId) {
+          try {
+            const result = await getSettingImages(settingKey);
+            if (result.success) {
+              const ids = result.imageIds || [];
+              setImagesData(ids.map((id: string) => ({ id, url: `/api/images/${id}` })));
+              setImgCache(settingKey, ids);
+            }
+          } catch {
+            /* ignore */
+          } finally {
+            setIsLoading(false);
+          }
+          return;
+        }
       }
-    }
 
-    try {
-      const result = await getSettingImages(settingKey);
-      if (result.success) {
-        const ids = result.imageIds || [];
-        const images = ids.map((id: string) => ({ id, url: `/api/images/${id}` }));
-        setImagesData(images);
-        setImgCache(settingKey, ids);
-        setError(null);
-      } else {
+      try {
+        const result = await getSettingImages(settingKey);
+        if (result.success) {
+          const ids = result.imageIds || [];
+          setImagesData(ids.map((id: string) => ({ id, url: `/api/images/${id}` })));
+          setImgCache(settingKey, ids);
+          setError(null);
+        } else {
+          setImagesData([]);
+          setError(result.error || 'Get setting images failed');
+        }
+      } catch (err) {
         setImagesData([]);
-        setError(result.error || 'Get setting images failed');
+        setError(err instanceof Error ? err.message : 'Get setting images failed');
+      } finally {
+        setIsLoading(false);
       }
-    } catch (err) {
-      setImagesData([]);
-      setError(err instanceof Error ? err.message : 'Get setting images failed');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [settingKey]);
+    },
+    [settingKey, serverImageId]
+  );
 
   useEffect(() => {
-    fetchImages();
+    void fetchImages();
 
-    // 监听 settings 更新事件（强制刷新）
-    const handleSettingsUpdated = () => {
+    // 设置/图片变更（本标签页、其他标签页、其他设备）立即强制重拉
+    const unsubscribe = subscribeSync((scope) => {
+      if (scope === 'content') return;
       clearImgCache();
-      fetchImages(true);
-    };
-    window.addEventListener(SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
-    return () => {
-      window.removeEventListener(SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
-    };
+      void fetchImages(true);
+    });
+
+    return unsubscribe;
   }, [fetchImages]);
 
   return {
     images: imagesData,
     isLoading,
-    error
+    error,
   };
 };

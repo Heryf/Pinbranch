@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
@@ -25,6 +26,9 @@ export async function DELETE(request: Request) {
         id: { in: ids },
       },
     });
+
+    revalidateTag('collections');
+    revalidateTag('bookmarks');
 
     return NextResponse.json({
       message: `Successfully deleted ${result.count} bookmarks`,
@@ -92,6 +96,9 @@ export async function PATCH(request: Request) {
         collectionId,
       },
     });
+
+    revalidateTag('collections');
+    revalidateTag('bookmarks');
 
     return NextResponse.json({
       message: `Successfully moved ${result.count} bookmarks`,

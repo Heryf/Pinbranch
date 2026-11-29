@@ -9,6 +9,7 @@ import { useTheme } from "@/components/providers/ThemeProvider";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import CreateBookmarkDialogGlobal from "@/components/bookmark/CreateBookmarkDialogGlobal";
+import { publishUpdate } from "@/lib/client/data-sync";
 
 interface HeaderProps {
   selectedCollectionId?: string;
@@ -30,6 +31,9 @@ export function Header({
   const handleSuccess = async (newBookmarkFolderId?: string) => {
     setDialogOpen(false);
 
+    // 内容变更广播：本页与同浏览器其他标签页立即刷新，其他设备走版本轮询
+    void publishUpdate('content');
+
     if (
       (newBookmarkFolderId && newBookmarkFolderId === currentFolderId) ||
       (!newBookmarkFolderId && !currentFolderId)
@@ -50,19 +54,19 @@ export function Header({
   };
 
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-4">
+    // 三列 grid：左右 1fr 等分，中间 auto 留空。右侧按钮增减不会推动左侧 logo/站名
+    <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b-2 border-border/70 bg-background px-4">
       {/* 左侧：SidebarTrigger */}
-      <div className="flex items-center gap-4 flex-1">
+      <div className="flex items-center gap-4 justify-self-start">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="h-4" />
       </div>
       
-      {/* 中间：标题区域 - 留空，由 sidebar 显示网站名称 */}
-      <div className="flex items-center justify-center flex-1">
-      </div>
+      {/* 中间：标题区域 - 留空（站点 logo/名称在 sidebar 内，不受本行按钮数量影响） */}
+      <div className="flex items-center justify-center" aria-hidden="true" />
 
-      {/* 右侧：操作按钮 */}
-      <div className="flex items-center gap-2 flex-1 justify-end">
+      {/* 右侧：操作按钮，列宽固定，按钮增减不改变左右列位置 */}
+      <div className="flex items-center gap-2 justify-self-end">
         {session && (
           <>
             <Button 

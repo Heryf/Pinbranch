@@ -5,8 +5,35 @@
  * 供 CreateFolderDialog / EditFolderDialog 及后端 API 复用。
  */
 
-/** 允许的最大文件夹层级（根级文件夹为第 1 层） */
-export const MAX_FOLDER_DEPTH = 10;
+/**
+ * 目录层级上限（根级文件夹为第 1 层）
+ * - 硬上限固定 5 层，服务端强制锁定，后台无法突破（原实现为 10 层）
+ * - 默认限制 3 层，可在后台「功能设置」里调节 1~5 层
+ */
+export const MAX_FOLDER_DEPTH = 5;
+export const DEFAULT_FOLDER_DEPTH = 3;
+export const MIN_FOLDER_DEPTH = 1;
+
+/**
+ * 归一化后台配置的层级上限。
+ * enabled=false 或值非法时一律回退默认 3 层；任何情况都不会超过硬上限 5 层。
+ */
+export function normalizeFolderDepth(value: unknown, enabled = true): number {
+  if (!enabled) return DEFAULT_FOLDER_DEPTH;
+  const parsed = typeof value === 'number' ? value : parseInt(String(value ?? ''), 10);
+  if (!Number.isFinite(parsed)) return DEFAULT_FOLDER_DEPTH;
+  return Math.min(MAX_FOLDER_DEPTH, Math.max(MIN_FOLDER_DEPTH, Math.trunc(parsed)));
+}
+
+/** 从 feature 设置中解析出当前生效的层级上限（客户端可用，纯函数） */
+export function resolveFolderDepthFromSettings(
+  settings: Record<string, any> | undefined
+): number {
+  return normalizeFolderDepth(
+    settings?.folderMaxDepth,
+    settings?.folderDepthControl === 'true' || settings?.folderDepthControl === true
+  );
+}
 
 export interface FolderRef {
   id: string;
@@ -90,8 +117,10 @@ export function getDescendantIds(folders: FolderRef[], folderId: string): Set<st
  */
 export function buildFolderOptions(
   folders: FolderLike[],
-  excludeIds?: Set<string>
+  excludeIds?: Set<string>,
+  maxDepth: number = DEFAULT_FOLDER_DEPTH
 ): FolderOption[] {
+  const limit = normalizeFolderDepth(maxDepth);
   const byParent = groupByParent(folders);
   const result: FolderOption[] = [];
 
@@ -108,7 +137,7 @@ export function buildFolderOptions(
         id: folder.id,
         label: `${indent}${prefix}${folder.name}`,
         depth: currentDepth,
-        atLimit: currentDepth >= MAX_FOLDER_DEPTH,
+        atLimit: currentDepth >= limit,
       });
 
       walk(folder.id, currentDepth);
@@ -148,11 +177,13 @@ export function getSubtreeHeight(folders: FolderRef[], folderId: string): number
  */
 export function validateTargetDepth(
   folders: FolderRef[],
-  parentId: string | null | undefined
+  parentId: string | null | undefined,
+  maxDepth: number = DEFAULT_FOLDER_DEPTH
 ): string | null {
+  const limit = normalizeFolderDepth(maxDepth);
   const parentDepth = getFolderDepth(folders, parentId);
-  if (parentDepth >= MAX_FOLDER_DEPTH) {
-    return `层级已达上限（最多 ${MAX_FOLDER_DEPTH} 层），无法在该文件夹下继续创建`;
+  if (parentDepth >= limit) {
+    return `层级已达上限（最多 ${limit} 层），无法在该文件夹下继续创建`;
   }
   return null;
 }

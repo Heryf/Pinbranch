@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import pLimit from "p-limit";
 import { ExportedFolder } from "../../[id]/export/route";
@@ -97,6 +98,9 @@ export async function POST(
 
     // Wait for all folders to be created
     await Promise.all(folderPromises);
+
+    revalidateTag('collections');
+    revalidateTag('bookmarks');
 
     return NextResponse.json({
       message: "文件夹导入成功",

@@ -25,8 +25,9 @@ import {
   getDescendantIds,
   getFolderDepth,
   getSubtreeHeight,
-  MAX_FOLDER_DEPTH,
+  resolveFolderDepthFromSettings,
 } from "@/lib/utils/folder-tree";
+import { useSettings } from "@/hooks/use-settings";
 
 interface Folder {
   id: string;
@@ -104,6 +105,10 @@ export function EditFolderDialog({
     }
   };
 
+  // 后台功能设置中的目录层级上限（默认 3 层，硬上限 5 层）
+  const { settings: featureSettings } = useSettings("feature");
+  const maxDepth = resolveFolderDepthFromSettings(featureSettings);
+
   // 父文件夹选项：排除「自身 + 全部后代」，避免形成循环引用
   const folderOptions = useMemo(() => {
     if (!folder?.id) return [];
@@ -111,8 +116,8 @@ export function EditFolderDialog({
       folder.id,
       ...getDescendantIds(folders, folder.id),
     ]);
-    return buildFolderOptions(folders, excludeIds);
-  }, [folders, folder]);
+    return buildFolderOptions(folders, excludeIds, maxDepth);
+  }, [folders, folder, maxDepth]);
 
   // 目标父级深度（根目录 = 0）
   const parentDepth = useMemo(() => {
@@ -127,7 +132,7 @@ export function EditFolderDialog({
   }, [folders, folder]);
 
   const deepestAfterMove = parentDepth + subtreeHeight;
-  const depthExceeded = deepestAfterMove > MAX_FOLDER_DEPTH;
+  const depthExceeded = deepestAfterMove > maxDepth;
 
   // 接口出于安全考虑不返回密码明文，用「当前是否私密」推断是否已设置过密码
   const hadPassword = folder?.isPublic === false;
@@ -181,15 +186,17 @@ export function EditFolderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent className="w-[min(560px,calc(100vw-32px))]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>编辑文件夹</DialogTitle>
           <DialogDescription>
             修改文件夹属性和设置
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
+          {/* 字段滚动区：唯一滚动上下文，footer 常驻可见 */}
+          <div className="flex min-h-0 flex-1 flex-col space-y-4 overflow-y-auto overscroll-contain pr-1">
           <div className="space-y-2">
             <Label>名称</Label>
             <Input
@@ -289,14 +296,16 @@ export function EditFolderDialog({
             </Select>
             <p className="text-xs text-muted-foreground">
               {depthExceeded
-                ? `移动后最深层级将达到第 ${deepestAfterMove} 层，超出上限（最多 ${MAX_FOLDER_DEPTH} 层）`
+                ? `移动后最深层级将达到第 ${deepestAfterMove} 层，超出上限（最多 ${maxDepth} 层）`
                 : subtreeHeight > 1
-                  ? `移动后该文件夹位于第 ${parentDepth + 1} 层，其子层级最深第 ${deepestAfterMove} 层（上限 ${MAX_FOLDER_DEPTH} 层）`
-                  : `移动后该文件夹位于第 ${parentDepth + 1} 层（最多 ${MAX_FOLDER_DEPTH} 层）`}
+                  ? `移动后该文件夹位于第 ${parentDepth + 1} 层，其子层级最深第 ${deepestAfterMove} 层（上限 ${maxDepth} 层）`
+                  : `移动后该文件夹位于第 ${parentDepth + 1} 层（最多 ${maxDepth} 层）`}
             </p>
           </div>
 
-          <div className="flex justify-end gap-2">
+          </div>
+
+          <div className="flex shrink-0 justify-end gap-2">
             <Button
               type="button"
               variant="outline"

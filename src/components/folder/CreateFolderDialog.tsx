@@ -20,8 +20,9 @@ import {
 import {
   buildFolderOptions,
   getFolderDepth,
-  MAX_FOLDER_DEPTH,
+  resolveFolderDepthFromSettings,
 } from "@/lib/utils/folder-tree";
+import { useSettings } from "@/hooks/use-settings";
 
 interface Folder {
   id: string;
@@ -85,8 +86,15 @@ export function CreateFolderDialog({
     }
   };
 
+  // 后台功能设置中的目录层级上限（默认 3 层，硬上限 5 层）
+  const { settings: featureSettings } = useSettings("feature");
+  const maxDepth = resolveFolderDepthFromSettings(featureSettings);
+
   // 展平为带层级缩进的下拉选项
-  const folderOptions = useMemo(() => buildFolderOptions(folders), [folders]);
+  const folderOptions = useMemo(
+    () => buildFolderOptions(folders, undefined, maxDepth),
+    [folders, maxDepth]
+  );
 
   // 选中父级的层级 → 新文件夹将处于的层级
   const parentDepth = useMemo(() => {
@@ -95,7 +103,7 @@ export function CreateFolderDialog({
   }, [folders, formData.parentId]);
 
   const newDepth = parentDepth + 1;
-  const depthExceeded = parentDepth >= MAX_FOLDER_DEPTH;
+  const depthExceeded = parentDepth >= maxDepth;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,12 +158,14 @@ export function CreateFolderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent className="w-[min(560px,calc(100vw-32px))]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>新建文件夹</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
+          {/* 字段滚动区：唯一滚动上下文，footer 常驻可见 */}
+          <div className="flex min-h-0 flex-1 flex-col space-y-4 overflow-y-auto overscroll-contain pr-1">
           <div className="space-y-2">
             <Label>名称</Label>
             <Input
@@ -193,12 +203,14 @@ export function CreateFolderDialog({
             </Select>
             <p className="text-xs text-muted-foreground">
               {depthExceeded
-                ? `已达层级上限（最多 ${MAX_FOLDER_DEPTH} 层），请选择更上层的文件夹`
-                : `新文件夹将位于第 ${newDepth} 层（最多 ${MAX_FOLDER_DEPTH} 层）`}
+                ? `已达层级上限（最多 ${maxDepth} 层），请选择更上层的文件夹`
+                : `新文件夹将位于第 ${newDepth} 层（最多 ${maxDepth} 层）`}
             </p>
           </div>
 
-          <div className="flex justify-end gap-2">
+          </div>
+
+          <div className="flex shrink-0 justify-end gap-2">
             <Button
               type="button"
               variant="outline"

@@ -1,0 +1,220 @@
+/* 书签文件夹悬停开盖 —— 纯 CSS 动画，无 JS、无动画库、无外部字体/图片/资源 */
+
+.folder-float {
+  /* 尺寸变量：可由组件 style 覆盖（--ff-w / --ff-h） */
+  --ff-w: 260px;
+  --ff-h: 196px;
+  --ff-r: 16px;
+  --ff-tab: 12px;
+
+  /* 浅色主题 = 浅蓝 */
+  --ff-back: #5E9FD6;
+  --ff-front-top: #AED3EF;
+  --ff-front-bottom: #93C6E9;
+  --ff-paper: #FFFFFF;
+  --ff-bar: #EAF2F9;
+  --ff-line: #D7E6F2;
+  --ff-shadow: rgba(40, 80, 130, .18);
+
+  display: block;
+  box-sizing: border-box;
+  width: var(--ff-w);
+  max-width: 100%;
+  /* 顶部标签 top:-12px，靠 padding-top 抵消，保证不被裁切 */
+  padding-top: var(--ff-tab);
+  overflow: visible;
+  color: #123A5E;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 深色主题 = 宝石绿（只换颜色，动画规则完全不变） */
+.dark .folder-float,
+[data-theme="dark"] .folder-float {
+  --ff-back: #0E9F6E;
+  --ff-front-top: #2BB673;
+  --ff-front-bottom: #17A567;
+  --ff-bar: #E9F7EF;
+  --ff-line: #CDEEDD;
+  --ff-shadow: rgba(4, 60, 40, .35);
+  color: #F0FFF7;
+}
+
+.ff-folder {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--ff-h);
+  overflow: visible;
+  isolation: isolate;
+}
+
+/* 后板 + 左上角标签 */
+.ff-back {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ff-r);
+  background: var(--ff-back);
+  z-index: 0;
+}
+
+.ff-back::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 2px;
+  width: 40%;
+  height: 28px;
+  border-radius: var(--ff-r) var(--ff-r) 0 0;
+  background: var(--ff-back);
+}
+
+/* 白色纸张：静止时只从后板上沿露出约 8px 白边 */
+.ff-paper {
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  top: 26%;
+  height: 44%;
+  border-radius: 7px;
+  background: var(--ff-paper);
+  box-shadow: 0 6px 14px var(--ff-shadow);
+  z-index: 1;
+  transform: translateY(0);
+  /* 关闭：340ms 平滑收回 */
+  transition: transform 340ms cubic-bezier(.22, 1, .36, 1),
+              box-shadow 340ms cubic-bezier(.22, 1, .36, 1);
+}
+
+/* 纸张顶部「地址栏」装饰条 */
+.ff-paper::before {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 16%;
+  height: 9%;
+  border-radius: 5px;
+  background: var(--ff-bar);
+}
+
+/* 两条 3px 内容线：上 100% 宽、下 70% 宽 */
+.ff-paper::after {
+  content: "";
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 44%;
+  height: 26%;
+  background:
+    linear-gradient(var(--ff-line), var(--ff-line)) left top / 100% 3px no-repeat,
+    linear-gradient(var(--ff-line), var(--ff-line)) left 70% / 70% 3px no-repeat;
+}
+
+/* 前板：静止态完全方正、无倾斜、无透视变形 */
+.ff-front {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 70%;
+  box-sizing: border-box;
+  border-radius: var(--ff-r);
+  background: linear-gradient(180deg, var(--ff-front-top), var(--ff-front-bottom));
+  box-shadow: 0 10px 20px var(--ff-shadow);
+  z-index: 2;
+  transform: perspective(720px) rotateX(0deg);
+  transform-origin: 50% 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 14px 18px;
+  color: inherit;
+  transition: transform 520ms cubic-bezier(.22, 1, .36, 1),
+              box-shadow 520ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.ff-front .lab {
+  display: block;
+  max-width: 100%;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ff-front .ff-sub {
+  display: block;
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.3;
+  opacity: .78;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ===== 唯一两条交互动画规则 ===== */
+/* 前板以底边为轴向后翻开 32° */
+.folder-float:hover .ff-front {
+  transform: perspective(720px) rotateX(-32deg);
+  transition: transform 520ms cubic-bezier(.22, 1, .36, 1);
+}
+
+/* 白纸向上跳出 30px，带轻微回弹 */
+.folder-float:hover .ff-paper {
+  transform: translateY(-30px);
+  transition: transform 520ms cubic-bezier(.3, 1.35, .5, 1);
+}
+
+/* 无障碍：尊重系统「减少动态效果」偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .ff-front,
+  .ff-paper,
+  .folder-float:hover .ff-front,
+  .folder-float:hover .ff-paper {
+    transition-duration: .01ms;
+  }
+}
+
+/* ===== 小尺寸变体（网格接入用，约 132x112）：内部 px 同步缩放，动画规则不变 ===== */
+.folder-float--sm {
+  --ff-r: 10px;
+  --ff-tab: 10px;
+}
+
+.folder-float--sm .ff-back::before {
+  top: -10px;
+  height: 22px;
+  border-radius: 10px 10px 0 0;
+}
+
+.folder-float--sm .ff-paper {
+  border-radius: 5px;
+  box-shadow: 0 4px 10px var(--ff-shadow);
+}
+
+.folder-float--sm .ff-front {
+  padding: 10px 12px;
+  gap: 2px;
+  box-shadow: 0 6px 12px var(--ff-shadow);
+}
+
+.folder-float--sm .ff-front .lab {
+  font-size: 13px;
+}
+
+.folder-float--sm .ff-front .ff-sub {
+  font-size: 10px;
+}
+
+/* 小尺寸下白纸上跳幅度收窄，避免越过容器顶部（置于动画规则后，等特异性后者胜出） */
+.folder-float--sm:hover .ff-paper {
+  transform: translateY(-16px);
+}

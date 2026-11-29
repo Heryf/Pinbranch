@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, startTransition, type ReactNode } from "react";
+import { useState, useEffect, useRef, useCallback, startTransition, type ReactNode, type CSSProperties } from "react";
 import { BookmarkCard } from "./BookmarkCard";
-import { FolderCard } from "./FolderCard";
+import FolderFloat from "./FolderFloat";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChevronRight, FolderOpen, Lock, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,13 @@ interface BookmarkGridProps {
   onFolderNavigate?: (folderId: string | null) => void;
   /** 搜索结果中是否展示收藏路径（由后台设置控制） */
   showSearchPath?: boolean;
+  /** 文件夹卡片注入色（可选；不传则回退主题 primary） */
+  folderColor?: string;
 }
+
+// 视图切换方向记录：模块级变量，跨 BookmarkGrid 重挂载保留，
+// 仅用于决定 180ms 入场动画方向，不参与任何数据请求。
+let lastViewKey: string | null = null;
 
 interface Subfolder {
   id: string;
@@ -66,8 +72,9 @@ interface CacheEntry {
 const CACHE_PREFIX = 'pinbranch_grid_cache_';
 // 缓存有效期 5 分钟
 const CACHE_TTL = 5 * 60 * 1000;
-// 后台刷新冷却期 2 分钟（缓存未过期但超过此时间才后台刷新）
-const SWR_COOLDOWN = 2 * 60 * 1000;
+// 说明：缓存仅用于「切换文件夹时的即时渲染占位」，任何缓存命中后都必须
+// 继续发起后台网络刷新（原 SWR_COOLDOWN 冷却拦截已删除——它会把新建的
+// 文件夹/书签挡在 2 分钟之外，是与 3 秒版本轮询冲突的主要根因之一）。
 
 // 从 sessionStorage 读取缓存
 const getCache = (key: string): CacheEntry | null => {
@@ -133,6 +140,14 @@ export function BookmarkGrid({
   onFolderNavigate,
   showSearchPath = true,
 }: BookmarkGridProps) {
+  // 列表 → 详情：6px→0 淡入；返回上级：-6px→0（反向）。仅 180ms，不做全屏缩放
+  const viewKey = `${collectionId}:${currentFolderId ?? 'root'}`;
+  const [viewDirection] = useState<'enter' | 'back'>(() => {
+    if (lastViewKey === null || lastViewKey === viewKey) return 'enter';
+    return currentFolderId ? 'enter' : 'back';
+  });
+  useEffect(() => { lastViewKey = viewKey; }, [viewKey]);
+
   const [currentBookmarks, setCurrentBookmarks] = useState<Bookmark[]>([]);
   const [subfolders, setSubfolders] = useState<Subfolder[]>([]);
   const [loading, setLoading] = useState(false);
@@ -169,9 +184,12 @@ export function BookmarkGrid({
   }, [onFolderNavigate]);
   const BOOKMARK_PAGE_SIZE = 48;
 
-  const fetchBookmarkData = useCallback(async (folderId: string | null) => {
+  const fetchBookmarkData = useCallback(async (folderId: string | null, forceFresh = false) => {
     const cacheKey = `${collectionId}_${folderId ?? 'root'}`;
-    const cached = getCache(cacheKey);
+    // 写路径广播触发的刷新：加一次性 URL 噪声绕过 CDN 短缓存，保证「改完即见」；
+    // 普通刷新/切换仍走可缓存 URL，命中 CDN，避免每次打函数 + 打库。
+    const cacheBust = forceFresh ? `&_=${Date.now()}` : '';
+    const cached = forceFresh ? null : getCache(cacheKey);
 
     // Stale-while-revalidate: 先用缓存立即渲染，再后台更新
     if (cached) {
@@ -185,19 +203,14 @@ export function BookmarkGrid({
       setCollectionPrivateDenied(false);
       setLoading(false);
 
-      // 后台刷新冷却期：缓存够新时跳过后台请求，减少 API 调用
-      const cacheAge = Date.now() - cached.ts;
-      if (cacheAge < SWR_COOLDOWN) {
-        return;
-      }
-
-      // 后台静默刷新（不显示 loading）
+      // 缓存只做渲染占位：无论如何都继续后台静默刷新（不显示 loading），
+      // 保证服务端最新数据（新建文件夹/书签）总能覆盖本地快照。
       try {
         const password = folderId ? getVerifiedPassword(folderId) : null;
         const response = await fetch(
           `/api/collections/${collectionId}/bookmarks?` +
           (folderId ? `folderId=${folderId}` : '') +
-          `&page=1&pageSize=${BOOKMARK_PAGE_SIZE}`,
+          `&page=1&pageSize=${BOOKMARK_PAGE_SIZE}${cacheBust}`,
           { headers: folderPasswordHeaders(password) }
         );
         if (response.ok) {
@@ -245,7 +258,7 @@ export function BookmarkGrid({
         fetch(
           `/api/collections/${collectionId}/bookmarks?` +
           (folderId ? `folderId=${folderId}` : '') +
-          `&page=1&pageSize=${BOOKMARK_PAGE_SIZE}`,
+          `&page=1&pageSize=${BOOKMARK_PAGE_SIZE}${cacheBust}`,
           { headers: folderPasswordHeaders(password) }
         ),
         folderId
@@ -350,7 +363,16 @@ export function BookmarkGrid({
 
   useEffect(() => {
     if (collectionId) {
-      fetchBookmarkData(currentFolderId);
+      // 由外层 sync 事件（refreshTrigger 变化）触发的刷新：
+      // 先清掉当前视图的 sessionStorage 缓存再请求，确保不吃旧快照。
+      if (refreshTrigger > 0) {
+        try {
+          sessionStorage.removeItem(`${CACHE_PREFIX}${collectionId}_${currentFolderId ?? 'root'}`);
+        } catch {
+          // ignore
+        }
+      }
+      fetchBookmarkData(currentFolderId, refreshTrigger > 0);
     }
   }, [collectionId, currentFolderId, refreshTrigger, fetchBookmarkData]);
 
@@ -616,17 +638,24 @@ export function BookmarkGrid({
                         {subfolders.length}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-5">
+                    {/* 尺寸沿用旧版卡片（132x112），仅样式换成开盖动效；--sm 变体同步缩放内部间距与字 */
+                     /* hover 时白纸上跳 16px（--sm 收窄），gap-y-5 足够，不裁切 */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-x-5 gap-y-5 overflow-visible">
                       {subfolders.map((subfolder) => (
-                        <FolderCard
+                        <button
                           key={subfolder.id}
-                          name={subfolder.name}
-                          icon={subfolder.icon}
-                          bookmarkCount={subfolder.bookmarkCount}
-                          childFolderCount={subfolder.childFolderCount}
-                          isPrivate={subfolder.isPrivate}
+                          type="button"
+                          aria-label={`打开 ${subfolder.name}，${subfolder.bookmarkCount} 个书签`}
                           onClick={() => handleFolderNavigation(subfolder.id)}
-                        />
+                          className="block w-full cursor-pointer appearance-none rounded-2xl border-0 bg-transparent p-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                        >
+                          <FolderFloat
+                            className="folder-float--sm"
+                            label={subfolder.name}
+                            sub={`${subfolder.isPrivate ? "私密 · " : ""}${subfolder.bookmarkCount} 个书签`}
+                            style={{ "--ff-w": "132px", "--ff-h": "112px" } as CSSProperties}
+                          />
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -718,7 +747,9 @@ export function BookmarkGrid({
   // PasswordDialog 始终渲染，不受 loading/accessDenied/content 状态影响
   return (
     <>
-      {content}
+      <div key={viewKey} className={cn("pb-view", viewDirection === 'back' && "pb-view--back")}>
+        {content}
+      </div>
       <PasswordDialog
         folderName={passwordFolderName}
         open={passwordDialogOpen}

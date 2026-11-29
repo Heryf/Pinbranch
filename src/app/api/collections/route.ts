@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
+import { revalidateTag } from "next/cache";
 
 export async function GET(request: Request) {
   try {
@@ -18,9 +19,11 @@ export async function GET(request: Request) {
     // 即可拿到所有私密合集（含密码明文）。
     const collections = await prisma.collection.findMany({
       where: !isAuthenticated || publicOnly ? { isPublic: true } : undefined,
-      orderBy: {
-        sortOrder: "asc"
-      }
+      // 稳定排序：sortOrder 并列时按 createdAt 升序，消除并列时的随机顺序
+      orderBy: [
+        { sortOrder: "asc" },
+        { createdAt: "asc" },
+      ]
     });
 
     // 批量查询书签数（替代 N+1 循环查询）
@@ -52,10 +55,22 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json(collectionsWithBookmarkCount);
+    const response = NextResponse.json(collectionsWithBookmarkCount);
+    // 只有 publicOnly=true（响应仅含公开合集、绝无私有元数据）才允许共享缓存。
+    // 已登录且未过滤时可能包含私有合集，必须 private, no-store。
+    response.headers.set(
+      'Cache-Control',
+      publicOnly
+        ? 'public, s-maxage=10, stale-while-revalidate=60'
+        : 'private, no-store'
+    );
+    return response;
   } catch (error) {
     console.error(error);
-    return NextResponse.json({ error: "Failed to get bookmark collections" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to get bookmark collections" },
+      { status: 500, headers: { 'Cache-Control': 'private, no-store' } }
+    );
   }
 }
 
@@ -106,6 +121,10 @@ export async function POST(request: Request) {
         slug,
       },
     });
+
+    // 写路径：让读路径的短缓存当场失效，用户「改完即见」
+    revalidateTag('collections');
+    revalidateTag('bookmarks');
 
     return NextResponse.json(collection);
   } catch (error: unknown) {

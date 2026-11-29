@@ -7,8 +7,8 @@ import {
   getDescendantIds,
   getFolderDepth,
   getSubtreeHeight,
-  MAX_FOLDER_DEPTH,
 } from "@/lib/utils/folder-tree";
+import { getEffectiveFolderDepth } from "@/lib/server/folder-depth";
 
 export async function DELETE(
   request: Request,
@@ -36,6 +36,7 @@ export async function DELETE(
     revalidateTag(`folders-${folder.collectionId}`);
     revalidateTag('collections');
     revalidateTag('all-folders-tree');
+    revalidateTag('bookmarks');
 
     return NextResponse.json({ message: "删除成功" });
   } catch (error) {
@@ -96,12 +97,13 @@ export async function PATCH(
         );
       }
 
+      const maxDepth = await getEffectiveFolderDepth();
       const targetDepth = getFolderDepth(collectionFolders, data.parentId);
       const subtreeHeight = getSubtreeHeight(collectionFolders, params.id);
-      if (targetDepth + subtreeHeight > MAX_FOLDER_DEPTH) {
+      if (targetDepth + subtreeHeight > maxDepth) {
         return NextResponse.json(
           {
-            error: `移动后最深层级将达到第 ${targetDepth + subtreeHeight} 层，超出上限（最多 ${MAX_FOLDER_DEPTH} 层）`,
+            error: `移动后最深层级将达到第 ${targetDepth + subtreeHeight} 层，超出上限（最多 ${maxDepth} 层）`,
           },
           { status: 400 }
         );
@@ -124,6 +126,7 @@ export async function PATCH(
     revalidateTag(`folders-${folder.collectionId}`);
     revalidateTag('collections');
     revalidateTag('all-folders-tree');
+    revalidateTag('bookmarks');
 
     // 安全：响应中不回传密码明文
     const { password: _password, ...safeFolder } = updatedFolder;

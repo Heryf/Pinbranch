@@ -9,7 +9,9 @@ interface ThemeContextType {
   toggleTheme: () => void;
 }
 
-const STORAGE_KEY = "pintree-theme";
+const STORAGE_KEY = "pinbranch-theme";
+/** 旧版存储键，仅用于兼容迁移，不再写入 */
+const LEGACY_STORAGE_KEY = "pintree-theme";
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 

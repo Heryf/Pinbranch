@@ -11,7 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 
@@ -108,12 +108,14 @@ export function EditCollectionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent className="w-[min(560px,calc(100vw-32px))]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>编辑书签合集</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
+          {/* 字段滚动区：唯一滚动上下文，footer 常驻可见 */}
+          <div className="flex min-h-0 flex-1 flex-col space-y-4 overflow-y-auto overscroll-contain pr-1">
           <div className="space-y-2">
             <Label htmlFor="name">名称</Label>
             <Input
@@ -140,7 +142,7 @@ export function EditCollectionDialog({
 
           <div className="space-y-2">
             <Label htmlFor="description">描述</Label>
-            <Textarea
+            <AutoTextarea
               id="description"
               value={formData.description}
               onChange={(e) => setFormData(prev => ({ 
@@ -169,7 +171,9 @@ export function EditCollectionDialog({
             />
           </div>
 
-          <div className="flex justify-end gap-4">
+          </div>
+
+          <div className="flex shrink-0 justify-end gap-4">
             <Button
               type="button"
               variant="outline"

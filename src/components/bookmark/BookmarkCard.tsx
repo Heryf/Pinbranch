@@ -55,11 +55,9 @@ function BookmarkCardComponent({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className={`
-        cursor-pointer flex items-center transition-all duration-300 ease-out p-4
-        bg-card/60 border border-border/60
-        rounded-xl hover:bg-card hover:border-border
-        hover:shadow-lg hover:shadow-black/5 hover:-translate-y-0.5
-        ${isFeatured ? 'border-2 border-primary/60 ring-1 ring-primary/20' : ''}
+        cursor-pointer flex items-center ease-out p-4
+        bg-card sketch-card rounded-xl
+        ${isFeatured ? 'ring-2 ring-primary' : ''}
       `}
     >
       <div className="relative w-9 h-9 mr-3.5 flex-shrink-0">
@@ -95,7 +93,7 @@ function BookmarkCardComponent({
             {title}
           </h2>
           {isFeatured && (
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-primary/10 text-primary shrink-0">
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary/15 text-primary shrink-0 border border-primary/30">
               精选
             </span>
           )}
