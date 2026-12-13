@@ -10,6 +10,8 @@ export const dynamic = 'force-dynamic';
 
 /** 允许写入的设置项白名单，避免请求体塞入任意 key 污染数据库 */
 const ALLOWED_SETTING_KEYS = new Set(defaultSettings.map((setting) => setting.key));
+/** key → 声明分组：新建设置项时按声明落库，避免被兜底成 basic 组 */
+const SETTING_GROUP_BY_KEY = new Map(defaultSettings.map((setting) => [setting.key, setting.group]));
 /** 允许的设置分组 */
 const ALLOWED_GROUPS = new Set(['basic', 'seo', 'feature', 'analytics']);
 /**
@@ -121,13 +123,16 @@ export async function POST(request: Request) {
           });
           updatedSettings.push(updated);
         } else {
-          // 设置项不存在时自动创建，避免静默丢失
+          // 按 defaultSettings 声明的分组落库：后台保存时 body 不带 group，
+          // 若沿用兜底 'basic' 会把 feature 新键建到 basic 组，导致
+          // GET ?group=feature 查不到、后台设置页永远回显默认值。
+          const keyGroup = SETTING_GROUP_BY_KEY.get(key) || targetGroup;
           const created = await prisma.siteSetting.create({
             data: {
               key,
               value: normalizedValue,
               type: 'string',
-              group: targetGroup,
+              group: keyGroup,
             }
           });
           updatedSettings.push(created);

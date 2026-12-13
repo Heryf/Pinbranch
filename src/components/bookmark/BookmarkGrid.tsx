@@ -21,10 +21,10 @@ interface BookmarkGridProps {
   searchScope?: 'all' | 'current';
   onSearchChange?: (query: string, scope: 'all' | 'current') => void;
   onFolderNavigate?: (folderId: string | null) => void;
+  /** D3：搜索结果里的文件夹点击，先切合集再进文件夹（跨合集直达） */
+  onFolderSelect?: (id: string, collectionId: string) => void;
   /** 搜索结果中是否展示收藏路径（由后台设置控制） */
   showSearchPath?: boolean;
-  /** 文件夹卡片注入色（可选；不传则回退主题 primary） */
-  folderColor?: string;
 }
 
 // 视图切换方向记录：模块级变量，跨 BookmarkGrid 重挂载保留，
@@ -51,6 +51,56 @@ interface Bookmark {
   folder?: { name: string; slug: string; };
   /** 搜索结果附带：从根到所在文件夹的层级路径 */
   path?: { id: string; name: string }[];
+}
+
+/** D3：顶层搜索的文件夹结果项 */
+interface FolderSearchItem {
+  id: string;
+  name: string;
+  collectionId: string;
+  pathText: string;
+}
+
+/**
+ * D3：把 /api/folders/all 的分组结果摊平、拼出「祖父 / 父 / 名称」层级路径并按关键词过滤。
+ * 匿名时该接口只返回公开合集文件夹；登录时返回全部——权限由接口保证，此处不二次判断。
+ */
+async function collectFolderResults(
+  response: Response | null,
+  query: string
+): Promise<FolderSearchItem[]> {
+  if (!response || !response.ok) return [];
+  try {
+    const grouped = (await response.json()) as Record<string, any[]>;
+    const flat: any[] = [];
+    for (const [collectionId, list] of Object.entries(grouped || {})) {
+      if (!Array.isArray(list)) continue;
+      for (const f of list) flat.push({ ...f, collectionId });
+    }
+    const byId = new Map<string, any>(flat.map((f) => [f.id, f]));
+    const q = query.trim().toLowerCase();
+    return flat
+      .map((f) => {
+        const parts: string[] = [];
+        const seen = new Set<string>();
+        let cur: any = f;
+        while (cur && !seen.has(cur.id)) {
+          seen.add(cur.id);
+          parts.unshift(String(cur.name || ""));
+          cur = cur.parentId ? byId.get(cur.parentId) : null;
+        }
+        return {
+          id: String(f.id),
+          name: String(f.name || ""),
+          collectionId: String(f.collectionId),
+          pathText: parts.join(" / "),
+        };
+      })
+      .filter((f) => f.name.toLowerCase().includes(q) || f.pathText.toLowerCase().includes(q))
+      .slice(0, 20);
+  } catch {
+    return [];
+  }
 }
 
 interface BreadcrumbItem {
@@ -138,6 +188,7 @@ export function BookmarkGrid({
   searchScope = 'all',
   onSearchChange,
   onFolderNavigate,
+  onFolderSelect,
   showSearchPath = true,
 }: BookmarkGridProps) {
   // 列表 → 详情：6px→0 淡入；返回上级：-6px→0（反向）。仅 180ms，不做全屏缩放
@@ -157,6 +208,7 @@ export function BookmarkGrid({
   const [currentDataPage, setCurrentDataPage] = useState(1);
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbItem[]>([]);
   const [searchResults, setSearchResults] = useState<Bookmark[]>([]);
+  const [folderResults, setFolderResults] = useState<FolderSearchItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -382,6 +434,7 @@ export function BookmarkGrid({
       performBookmarkSearch(searchQuery, searchScope);
     } else {
       setSearchResults([]);
+      setFolderResults([]);
       setInputValue("");
       setTotalResults(0);
     }
@@ -401,6 +454,7 @@ export function BookmarkGrid({
     setInputValue(query);
     if (!query.trim()) {
       setSearchResults([]);
+      setFolderResults([]);
       setInputValue("");
       setCurrentPage(1);
       setTotalPages(1);
@@ -409,22 +463,28 @@ export function BookmarkGrid({
     }
     try {
       setIsSearching(true);
-      const response = await fetch(
-        `/api/search/bookmarks?` +
-        `q=${encodeURIComponent(query)}` +
-        `&scope=${scope}` +
-        `&collectionId=${collectionId}` +
-        `&page=${page}` +
-        `&pageSize=${pageSize}`
-      );
-      const data = await response.json();
+      // D3：书签结果与文件夹结果并行取数，文件夹复用现成的 /api/folders/all
+      const [bookmarkRes, folderRes] = await Promise.all([
+        fetch(
+          `/api/search/bookmarks?` +
+          `q=${encodeURIComponent(query)}` +
+          `&scope=${scope}` +
+          `&collectionId=${collectionId}` +
+          `&page=${page}` +
+          `&pageSize=${pageSize}`
+        ),
+        fetch("/api/folders/all").catch(() => null),
+      ]);
+      const data = await bookmarkRes.json();
       setSearchResults(data.bookmarks || []);
       setTotalPages(Math.ceil(data.total / pageSize));
       setTotalResults(data.total);
       setCurrentPage(page);
+      setFolderResults(await collectFolderResults(folderRes, query));
     } catch (error) {
       console.error("Search error:", error);
       setSearchResults([]);
+      setFolderResults([]);
       setTotalResults(0);
     } finally {
       setIsSearching(false);
@@ -478,17 +538,17 @@ export function BookmarkGrid({
     );
   } else if (loading) {
     content = (
-      <div className="px-8 space-y-8">
+      <div className="pb-grid-pad px-8 space-y-8">
         <div className="flex items-center gap-2 mb-4">
           <Skeleton className="h-8 w-20 rounded-xl" />
           <Skeleton className="h-8 w-24 rounded-xl" />
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
+        <div className="grid gap-5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(140px, 100%), 1fr))" }}>
           {[...Array(8)].map((_, i) => (
-            <Skeleton key={i} className="h-[130px] rounded-xl" />
+            <Skeleton key={i} className="h-[136px] rounded-xl" />
           ))}
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-5">
+        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(240px, 100%), 1fr))" }}>
           {[...Array(12)].map((_, i) => (
             <Skeleton key={i} className="h-[90px] rounded-xl" />
           ))}
@@ -497,7 +557,7 @@ export function BookmarkGrid({
     );
   } else if (collectionPrivateDenied) {
     content = (
-      <div className="px-8 pb-8 space-y-8">
+      <div className="pb-grid-pad px-8 pb-8 space-y-8">
         <div className="flex flex-col items-center justify-center py-24 text-muted-foreground">
           <Lock className="w-12 h-12 mb-4 opacity-30" />
           <p className="text-base font-medium">该合集为私有合集</p>
@@ -507,7 +567,7 @@ export function BookmarkGrid({
     );
   } else if (accessDenied) {
     content = (
-      <div className="px-8 pb-8 space-y-8">
+      <div className="pb-grid-pad px-8 pb-8 space-y-8">
         {/* 面包屑导航 */}
         {currentFolderId && (
           <nav className="flex items-center space-x-1 py-2">
@@ -548,7 +608,7 @@ export function BookmarkGrid({
     );
   } else {
     content = (
-      <div className="px-8 pb-8 space-y-8">
+      <div className="pb-grid-pad px-8 pb-8 space-y-8">
         {/* 面包屑导航 */}
         {currentFolderId && !searchResults.length && !inputValue && (
           <nav className="flex items-center space-x-1 py-2">
@@ -597,26 +657,57 @@ export function BookmarkGrid({
         ) : (
           <div className="space-y-10">
             {/* 搜索结果显示 */}
-            {searchResults.length > 0 ? (
+            {searchResults.length > 0 || folderResults.length > 0 ? (
               <div className="space-y-5">
                 <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
                   搜索结果
-                  <span className="text-sm font-normal text-muted-foreground">({totalResults})</span>
+                  <span className="text-sm font-normal text-muted-foreground">({totalResults + folderResults.length})</span>
                 </h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-5">
-                  {searchResults.map((bookmark) => (
-                    <BookmarkCard
-                      key={bookmark.id}
-                      title={bookmark.title}
-                      url={bookmark.url}
-                      description={bookmark.description}
-                      icon={bookmark.icon}
-                      isFeatured={bookmark.isFeatured}
-                      collection={showSearchPath ? bookmark.collection : undefined}
-                      folderPath={showSearchPath ? (bookmark.path || []) : undefined}
-                    />
-                  ))}
-                </div>
+                {/* D3：文件夹分组，点击直达（跨合集先切合集再进文件夹） */}
+                {folderResults.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold text-muted-foreground/80 flex items-center gap-2">
+                      <FolderOpen className="w-4 h-4" />
+                      文件夹
+                      <span className="text-xs font-normal text-muted-foreground/60">({folderResults.length})</span>
+                    </h3>
+                    <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(240px, 100%), 1fr))" }}>
+                      {folderResults.map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => onFolderSelect?.(f.id, f.collectionId)}
+                          className="flex min-w-0 items-center gap-2 rounded-lg border border-border/60 bg-card px-3 py-2 text-left transition-colors hover:border-primary/60 hover:bg-accent/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                          title={f.pathText}
+                        >
+                          <FolderOpen className="w-4 h-4 shrink-0 text-muted-foreground/70" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-foreground">{f.name}</span>
+                            <span className="block truncate text-xs text-muted-foreground/70">{f.pathText}</span>
+                          </span>
+                          <ChevronRight className="w-4 h-4 shrink-0 opacity-50" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {searchResults.length > 0 && (
+                  <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(240px, 100%), 1fr))" }}>
+                    {searchResults.map((bookmark) => (
+                      <BookmarkCard
+                        key={bookmark.id}
+                        id={bookmark.id}
+                        title={bookmark.title}
+                        url={bookmark.url}
+                        description={bookmark.description}
+                        icon={bookmark.icon}
+                        isFeatured={bookmark.isFeatured}
+                        collection={showSearchPath ? bookmark.collection : undefined}
+                        folderPath={showSearchPath ? (bookmark.path || []) : undefined}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             ) : inputValue ? (
               <div className="text-center text-muted-foreground py-16">
@@ -638,24 +729,24 @@ export function BookmarkGrid({
                         {subfolders.length}
                       </span>
                     </div>
-                    {/* 尺寸沿用旧版卡片（132x112），仅样式换成开盖动效；--sm 变体同步缩放内部间距与字 */
-                     /* hover 时白纸上跳 16px（--sm 收窄），gap-y-5 足够，不裁切 */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-x-5 gap-y-5 overflow-visible">
+                    {/* 12-13(c)：文件夹改为参考站 100×80 SVG 结构，--ff-w 等比缩放；
+                        网格间距 gap-5、目录树与 auto-fill 结构不动，动画纯 CSS hover 驱动 */}
+                    <div className="grid gap-5 overflow-visible" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(140px, 100%), 1fr))" }}>
                       {subfolders.map((subfolder) => (
-                        <button
-                          key={subfolder.id}
-                          type="button"
-                          aria-label={`打开 ${subfolder.name}，${subfolder.bookmarkCount} 个书签`}
-                          onClick={() => handleFolderNavigation(subfolder.id)}
-                          className="block w-full cursor-pointer appearance-none rounded-2xl border-0 bg-transparent p-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                        >
-                          <FolderFloat
-                            className="folder-float--sm"
-                            label={subfolder.name}
-                            sub={`${subfolder.isPrivate ? "私密 · " : ""}${subfolder.bookmarkCount} 个书签`}
-                            style={{ "--ff-w": "132px", "--ff-h": "112px" } as CSSProperties}
-                          />
-                        </button>
+                    <button
+                      key={subfolder.id}
+                      type="button"
+                      aria-label={`打开 ${subfolder.name}，${subfolder.bookmarkCount} 个书签`}
+                      onClick={() => handleFolderNavigation(subfolder.id)}
+                      className="flex w-full cursor-pointer appearance-none items-end justify-center rounded-2xl border-0 bg-transparent p-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                    >
+                      <FolderFloat
+                        className="folder-float--sm"
+                        label={subfolder.name}
+                        sub={`${subfolder.isPrivate ? "私密 · " : ""}${subfolder.bookmarkCount} 个书签`}
+                        style={{ "--ff-w": "min(132px, 100%)" } as CSSProperties}
+                      />
+                    </button>
                       ))}
                     </div>
                   </div>
@@ -675,10 +766,11 @@ export function BookmarkGrid({
                         {currentBookmarks.length}{totalCount > currentBookmarks.length ? ` / ${totalCount}` : ''}
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-5">
+                    <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(240px, 100%), 1fr))" }}>
                       {currentBookmarks.map((bookmark) => (
                         <BookmarkCard
                           key={bookmark.id}
+                          id={bookmark.id}
                           title={bookmark.title}
                           url={bookmark.url}
                           description={bookmark.description}

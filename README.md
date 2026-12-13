@@ -761,6 +761,183 @@ pinbranch/
 
 ---
 
+## 2026-12-09 前端优化（提示词 v1 A–I + 背景清理）操作与验证步骤
+
+> 本轮全部改动先在副本 `Git_Temp\Pinbranch_Work_261124` 完成并验证，用户确认后才合并到源项目 `Git_Temp\pintree-deploy`。源项目在整个过程中保持未改动。
+
+**步骤 1｜备份与基线同步**
+
+- 备份目录：`Git_Temp\Pinbranch_Backups\backup\20261209-1742\` —— 源项目/副本整包 `.tar.gz`、本地库 `pg_dump`、`修改日志.txt`、`baseline-manifest.json`、`改动文件清单.txt`。
+- 副本同步为源项目最新工作树：`node Git_Temp/Pinbranch_Backups/sync-workcopy-20261209.mjs`（181 个业务文件、6 个新增、逐文件 SHA-256 校验不一致 0）。
+
+**步骤 2｜本地验证（在副本内）**
+
+```bash
+cd "D:/Users/Administrator/Desktop/He_Temp/Git_Temp/Pinbranch_Work_261124"
+npx tsc --noEmit
+NEXT_DIST_DIR=.next-1209 node node_modules/next/dist/bin/next build
+# 构建会往 tsconfig include 追加 .next-1209/types；收尾从源项目复制回 tsconfig.json
+NEXT_DIST_DIR=.next-1209 node node_modules/next/dist/bin/next start -p 3000
+```
+
+```bash
+cd "D:/Users/Administrator/Desktop/He_Temp/Git_Temp/Pinbranch_Backups"
+node verify-20261209.mjs                                    # 85/85
+cd ../Pinbranch_Work_261124
+npx dotenv -e .env.local -- node ../Pinbranch_Backups/verify-view-dedupe.mjs   # 5/5
+npx dotenv -e .env.local -- node ../Pinbranch_Backups/verify-batch-flow.mjs    # 8/8
+```
+
+**步骤 3｜人工逐项验收（打开 `http://localhost:3000`）**
+
+1. 首页背景只剩米白纸底 + 点阵，无回形针 / 波浪线 / 像素星 / 像素十字 / 空心圆；
+2. 拖动窗口宽度看三类网格列数自然增减；只放 2 张卡片时右侧留空、卡片不被拉伸；
+3. 长标题显示 2 行、长描述 3 行后截断，悬浮看全文，同一行卡片上下齐平、图标对齐；
+4. 后台 `/admin/bookmarks`：标题/描述 2 行、空图标显示统一占位；面包屑旁搜文件夹点结果直达；
+5. 新建书签弹窗：合集可搜索、未选合集有提示、切换合集清空文件夹；
+6. 顶层搜索：输入文件夹名出现「文件夹」分组并可直达；匿名搜不到私有合集，登录后可搜到；
+7. 点击书签一次后台访问次数 +1，30 分钟内再点不涨；
+8. 批量添加：粘贴三种格式 → 提交 → 完全相同自动跳过、同 URL 不同标题进对比清单 → 选保留/跳过 → 查看结果统计；
+9. Header 侧边栏按钮三态循环（展开 / 窄栏 / 隐藏），隐藏后点 Rail 或 Trigger 可再展开，刷新保持上次形态；
+10. 深浅两套主题与 `prefers-reduced-motion` 下重复 1–9。
+
+**改动清单**：`Pinbranch_Backups/backup/20261209-1742/改动文件清单.txt`（18 修改 / 3 新增 / 1 删除）；完整摘要、决策口径与回滚方法见 `CHANGELOG.md` 的 2026-12-09 节。
+
+---
+
+## 2026-12-10 安全修改与优化（侧边栏全局设置 / 批量自动识别 / 展示重设计 / 全站色板）
+
+本轮继续在副本 `Pinbranch_Work_261124` 叠加，源项目 `pintree-deploy` 一行未动、未提交。**零数据库结构变更**（不新增 `Folder.color` 列），所有新设置经 `SiteSetting` 白名单存储。
+
+### 改动
+1. **侧边栏**：删除 12-09 的每访客 cookie 三态按钮，保留原始左上角 `SidebarTrigger`；改为后台「功能设置 → 侧边栏默认显示方式」全站全局配置（正常展开 / 仅显示图标 / 默认收起）。只决定打开网站时的默认形态，按钮恒可点开，后台管理端不受影响。
+2. **后台批量添加**：`/admin/bookmarks` 并列新增「批量添加」，复用前台弹窗并保留单条「获取信息」交互；提交前自动识别标题 / 描述 / 图标 —— 图标纯前端探测（0 Vercel 请求）、仅空白行调 `/api/url-info`、同域名去重、并发 2、单批 15 域名、失败回退域名标题 + 字母 SVG。
+3. **展示重设计**：文件夹尺寸回到 132×112、网格间距 `gap-5`（只改尺寸与间距，目录树与 `auto-fill` 网格不动）；书签卡片收敛为 14px 标题 + 11px 辅助两档字号，描述最多 2 行且不恒高，网址与归属合并一行。
+4. **书签夹颜色**：后台「功能设置 → 书签夹颜色」全站统一色板，8 个预设各带浅 / 深色一对 + 自定义 hex（严格 `#RRGGBB`，非法整体回退 classic）；`RootLayout` 首帧注入 `--ff-color-light` / `--ff-color-dark`，`folder-float.css` 用 `color-mix()` 派生全部配色，默认观感与原版一致。
+5. **清理与加固**：删除零引用的 `BookmarkFolderCard.tsx`、`.pb-folder*` 死样式段、`sidebar-mode.ts`；修复 `/api/settings` POST 新建键按声明分组落库；自动补全的服务端图标加协议白名单。
+
+### 验证
+- `npx tsc --noEmit` 通过；`NEXT_DIST_DIR=.next-1210 next build` 通过（16/16 页面，构建污染已还原）；
+- `Pinbranch_Backups/verify-20261210.mjs`：**52/52**（静态契约 + HTTP 8/8）；
+- `Pinbranch_Backups/verify-settings-20261210.mjs`：**8/8**（登录 → 保存 → 回显 → 分组落库 → 匿名首帧注入 → 非法 hex 回退 → 自定义色生效 → 恢复默认），4 个设置项已自动还原。
+
+### 人工确认（建议）
+- 3000 端口刷新看：明暗主题下文件夹配色、三档侧边栏默认形态、132×112 与 `gap-5` 观感、两档字号卡片；
+- 后台「功能设置」保存后切回前台（不同页面会自动重新挂载）查看效果；
+- 后台「批量添加」粘贴几个只有网址的行，确认自动补出的标题 / 描述 / 图标。
+
+**清单与回滚**：`Pinbranch_Backups/backup/20261210-1637/改动文件清单.txt`（23 修改 / 3 新增 / 2 删除，含 12-09 全量）与同目录 `pre-change/` 单文件副本；完整决策口径见 `CHANGELOG.md` 的 2026-12-10 节。
+
+---
+
+## 2026-12-13 展示优化（仅图标模式修复 / 文件夹去凸起与双纸展开 / 配色去泛白 / 默认颜色）
+
+本轮继续在副本 `Pinbranch_Work_261124` 叠加，源项目 `pintree-deploy` 一行未动、未提交。**零数据库结构变更、零新增 API、零新增请求**。
+
+### 改动
+1. **仅图标模式修复**：`ui/sidebar.tsx` 按钮变体 `!p-4` → `!p-2`（32px 按钮不再被 16px 内边距压成 0 内容区），`SidebarMenuItem` icon 模式收窄为 `px-1`；`website/sidebar.tsx` 分层 padding 同步收窄，并在 icon 模式隐藏网站名、文字、计数、展开箭头、分组标题、分隔线与两处子树容器，只留**标题区一个 logo 图标、每个文件夹项一个文件夹图标**，保持 32px 按钮内 14~32px 居中不压缩。目录树的代码逻辑与数据一行未动，点左上角按钮展开后完整树照常显示。
+2. **文件夹视觉**：删除 `.ff-back::before` 凸起标签及配套的 `--ff-tab` / `padding-top`，后板改为纯圆角矩形；白纸由一张改为**两张**（`--1` 前张带地址栏与内容线装饰、`--2` 后张纯白），静止时叠合只露上沿白边，hover 开盖时两张分别上跳并左右错位、反向小角度倾斜，形成前后错开的展开效果；`--sm` 小卡片幅度收窄，不压上一行。
+3. **配色去泛白**：8 个预设色值**完全不变**，只调派生公式 —— 前板主色占比从 50%~67% 提到 88%~100%（底部为纯主色），后板改为主色混黑略深，纸页地址栏 / 内容线分别提到 28% / 42% 主色，阴影加深。默认观感更饱和、层次更清楚。
+4. **「经典」→「默认颜色」**：`folder-colors.ts` 中 `classic` 的 label 改名，key 保持 `classic` 不变（已保存的设置不失效）；后台两处文案同步，并注明该色可用于恢复原始颜色。
+5. **连带对齐**：去掉凸起占用的 `padding-top` 后卡片实际高度变为 112px，骨架屏由 `h-[130px]` 对齐为 `h-[112px]`。
+
+### 验证
+- `npx tsc --noEmit` 通过；`NEXT_DIST_DIR=.next-1213 next build` 通过（`BUILD_EXIT=0`，`tsconfig.json` 已还原）；
+- `Pinbranch_Backups/verify-20261213.mjs`：**38/38**（A–D 组静态契约 31 项 + HTTP 7/7）；
+- 额外核对构建产物 CSS：`data-collapsible=icon` 变体规则 19 条，`!p-2` / `px-1` / `py-2` / `pl-0` 与两张纸的四组 `translate(...)` 全部已编译，`ff-back::before` 残留 0，确认不是「改了源码但 Tailwind 没生成」。
+
+### 人工确认（建议）
+- 3000 端口当前库设置为 `sidebarDisplay=icon`、`folderColorTheme=classic`，刷新首页即可直接看**仅图标模式 + 新版默认颜色**；
+- 建议再看：切换其他 7 个预设色在明暗主题下的观感、hover 开盖时两张纸的展开、点左上角按钮展开侧边栏后的完整目录树、375px 窄屏。
+
+**清单与回滚**：`Pinbranch_Backups/backup/20261213-1200/pre-change/` 为 7 个改动文件的逐字节副本；完整决策口径见 `CHANGELOG.md` 的 2026-12-13 节。
+
+---
+
+## 2026-12-13 第二轮展示优化（纸张平行完整展开 / logo 指向首个合集 / 色板提亮 / 移动端适配）
+
+本轮继续在副本叠加，源项目 `pintree-deploy` 一行未动、未提交。**零数据库结构变更、零新增 API、零新增请求**。纸张动效会推翻上一轮的「前后错开弹出」，按用户要求先查参考站点、复述理解并得到确认后才动手。
+
+### 改动
+1. **纸张同步平行完整展开**：参考 `github.m417.asia/pintree/` 的 `.paper-1`/`.paper-2`（同步纯 `translateY`、上下错开、零旋转），把两张纸改为共用同一条 transition 的 `translateY(-100%)` / `translateY(-20%)`，hover 时收成 20% 高的小纸片并浮于前板之上，两页平铺完整可见、始终在容器内不压上一行；前板 `rotateX(-32deg)` 开盖**不变**。百分比相对纸高，大小卡片自适应。
+2. **前后台标题 logo**：前台侧边栏顶部 logo 由 `goHome()` 改为 `handleLogoClick` → 打开第一个合集；后台 logo 已是 `<Link href="/">`，跳前台后首屏自动打开第一个合集；侧边栏「书签集」入口保持不变。
+3. **色板提亮提饱和**：7 个非默认预设色值提高饱和度、明度适中（不靠混白提亮，故不泛白）；「默认颜色」保持原浅蓝/宝石绿不变，仍可恢复原始色；派生公式沿用上一轮。
+4. **手机白纸发黑修复**：白纸改直接字面 `#FFFFFF` 并声明 `color-scheme: light`；后板/前板/装饰/文字/阴影在**使用处**加双声明纯色回退 —— 自定义属性不做语法校验，老 WebView 不支持 `color-mix()` 时会落到纯主色，不再透出深色底。
+5. **移动端自适应**：网格最小列宽 150→140px、卡片宽 `min(132px, 100%)`、内容区加 `pb-grid-pad` 窄屏类并收窄留白到 16px、`@media (max-width:640px)` 下 `overflow-x: clip` 兜底；不动 viewport meta、不禁用用户缩放。
+
+### 验证
+- `tsc --noEmit` 通过；`NEXT_DIST_DIR=.next-1213b next build` 通过（`tsconfig.json` 已还原）；
+- `Pinbranch_Backups/verify-20261213b.mjs`：**38/38**（静态 31 项 + HTTP 7/7）；
+- 额外核对构建产物 CSS：窄屏规则、两纸平移、`height:20%`、`z-index:4`、`color-scheme:light` 全部已编译，旧带 rotate 的错开动效残留 0。
+
+### 人工确认（建议）
+手机浅色模式纸页是否为白、375px 窄屏两列是否完整、hover 开盖时两张纸是否同步平行完整展开、切换 7 个新预设色的明暗主题观感、点前后台 logo 是否都到第一个合集。
+
+**清单与回滚**：`Pinbranch_Backups/backup/20261213-1400/pre-change/` 为 5 个改动文件的逐字节副本；完整决策口径见 `CHANGELOG.md` 的 2026-12-13(b) 节。
+
+---
+
+## 2026-12-13 第三轮：按参考站 SVG 结构适配文件夹卡片
+
+以当前项目目录为主要依据，先核查入口与引用链，再参照参考站 `createFolderCard` 的 SVG 结构（5 个 rect / `viewBox="0 0 100 80"`）替换原有的四层 DOM 实现。
+
+**结构与配置核查结论**：
+
+- 唯一入口链：`src/app/page.tsx` → `src/components/bookmark/BookmarkGrid.tsx` → `FolderFloat.tsx` → `folder-float.css`（组件内相对 import，路径不变）；
+- 首帧配色由 `src/app/layout.tsx` 注入 `--ff-color-light` / `--ff-color-dark`，取自 `src/lib/folder-colors.ts` 经 `resolveFolderColors()` 解析；后台设置页写入 `SiteSetting`，`/api/settings` 白名单来自 `defaultSettings.ts`；
+- `next.config.js`（`distDir`）、`postcss.config.mjs`（仅 tailwindcss）、`tailwind.config.ts`（content 覆盖 `src/components`）、`vercel.json` → `scripts/vercel-build.sh` 均**无需改动**：SVG 内联渲染、纯 CSS hover 动画不经过 Next 图片/资源管线，构建链保持原样。
+
+**改动点**：
+
+1. `FolderFloat.tsx`：四层 DOM 换成用户给定的 5-rect SVG 原文（坐标/尺寸未改）；标签移到 SVG 下方（前板压扁时文字不变形）；保留 `href` 协议白名单、`<a>`/`<div>` 动态标签、`style` 尺寸覆盖与 `folder-float--sm` 类名。
+2. `folder-float.css`：动画规则照搬参考站 `css/tailwind.css` 1828–1918 行 —— 前板 `skewY(0deg) scaleY(0.6)` 压扁让位、两纸 `y:12` / `y:22`、整卡 `translateY(-5px)`、`0.3s ease-in-out`；`--folderColor` 映射全站色板变量；后板双声明纯色回退、纸张显式字面色、`prefers-reduced-motion` 保留。SVG 坐标固定，尺寸天然等比缩放，不再需要 sm 动画覆盖。
+3. `BookmarkGrid.tsx`：只传 `--ff-w: min(132px, 100%)`（去掉不再使用的 `--ff-h`），骨架屏 `h-[112px]` → `h-[136px]` 对齐新卡片高度；网格 `gap-5`、目录树、`auto-fill` 结构不动。
+
+**验证方式**：`npx tsc --noEmit`、`NEXT_DIST_DIR=.next-1213c next build`、`next start -p 3000`、`Pinbranch_Backups/verify-20261213c.mjs`（43/43，含 HTTP 7/7），并额外核对构建产物 CSS 确认 PostCSS 保留了 `y:12` / `y:22` / `scaleY(.6)` 等 SVG geometry 属性（否则动画会失效）。改动前留档在 `Pinbranch_Backups/backup/20261213-1435/pre-change/`。
+
+---
+
+## 2026-12-13 第四轮：主题切换只渐变颜色，消除「先拉伸再恢复」
+
+**问题定位（CDP 逐帧实测）**：切换深浅色时，旧规则 `html.theme-switching * { transition: none !important; animation: none !important; }` 把 `.pb-view` 的入场动画（`pb-view-enter`，`opacity 0→1` + `translateY(6px)`，`fill-mode: both` 保持终态）一并取消；抑制类仅 rAF×2（实测 1 帧 ≈16ms）就移除，动画随之**从头重播**，整页内容先淡入 / 位移再恢复，并连带 `overflow-y:auto` 容器滚动条出现 / 消失造成 5px 横向布局抖动。实测卡片 `y` 波动 6px、`width` 波动 5px、首尾恢复。
+
+**改动点**：
+
+1. `src/app/globals.css`：`theme-switching` 窗口不再取消 `animation`、不再 `transition:none`，改为把 `transition-property` 用 `!important` 统一约束到颜色类属性（`color` / `background-color` / `border-color` / `fill` / `stroke` / `box-shadow` / `outline-color` / `text-decoration-color`）、统一 `180ms ease-out`、`delay 0`。几何 / `transform` 属性一概不过渡；所有元素同起同止渐变，也保留了原先「避免分批切换闪烁」的效果。
+2. `src/components/providers/ThemeProvider.tsx`：`dark` 类与 `colorScheme` 由 `useEffect`（paint 后）改为在 `toggleTheme` 内**同步**落地，确保与约束窗口同帧生效；移除时机由 rAF×2 改为 200ms 定时窗口，覆盖完整 180ms 渐变；保留 `toggleSeqRef` 防连点竞争。
+3. `src/components/bookmark/folder-float.css`：`transition: all` 全部收窄为显式属性列表（前板保留 `fill` 颜色渐变 + hover 实际变化的 `y` / `height` / `rx` / `ry` / `transform`；纸张只列 `y` / `transform`；整卡只列 `transform`），杜绝通配过渡把无关尺寸属性带入切换。12-13(c) 的文件夹打开动效与 `prefers-reduced-motion` 均不变。
+
+**验证方式**：`npx tsc --noEmit`、`NEXT_DIST_DIR=.next-1213d next build`（BUILD_EXIT=0、`tsconfig.json` 已还原）、`next start -p 3000`、`Pinbranch_Backups/verify-20261213d.mjs`（**33/33**：源码静态 14 + 构建产物 CSS 7 + HTTP 7 + CDP 运行时 5）。CDP 组逐帧采样确认：卡片 `x/y/w/h` 全程稳定（波动 0）、`.pb-view` 未重播、约束窗口覆盖完整渐变期、背景色出现 ≥3 个中间色（颜色渐变生效）。构建产物 CSS 复核 `transition-property:color,background-color`、`180ms`、`y:12` / `y:22` / `scaleY(.6)` 均已编译，`transition:all` 残留 0。改动前留档在 `Pinbranch_Backups/backup/20261213-1450/pre-change/`。
+
+**未改**：主题变量取值、色板、后台设置、API、数据库结构、构建/部署配置、页面切换逻辑。零新增请求。
+
+---
+
+## 2026-12-13 第五轮：切换深浅色时文字闪烁修复
+
+**根因（CDP 逐帧实测）**：12-13(d) 把 `color` 与 `background-color` 一起纳入 180ms 渐变后，文字色与底色**反向插值**，中间帧标题 `rgb(138,139,141)` / 卡片底 `rgb(130,130,133)`，对比度跌到 **1.12**（首帧 15.29、末帧 13.81），文字几乎消失再出现 = "字体闪一下"。字体族、字重、`opacity` 全程不变，排除字体渲染问题。
+
+**改动点（最小范围，仅 1 个文件 1 处）**：`src/app/globals.css` 的 `theme-switching` 窗口把 `color` / `background-color` 从 `transition-property` 列表移除（= 文字色与底色**同帧瞬切**，无中间态），其余装饰性颜色 `border-color` / `fill` / `stroke` / `box-shadow` / `outline-color` / `text-decoration-color` 仍保留 180ms 渐变。`ThemeProvider.tsx`、`folder-float.css`、字体列表 / 选中状态 / 其他样式交互一律不动。
+
+**验证方式**：`npx tsc --noEmit`、`NEXT_DIST_DIR=.next-1213e next build`（BUILD_EXIT=0、`tsconfig.json` 已还原）、`Pinbranch_Backups/verify-20261213e.mjs`（**30/30**，含 CDP 运行时 8 项）；回归 `verify-20261213d.mjs` 34/34、`verify-20261213c.mjs` 43/43。CDP 复核：修复后文字/底色全程对比度 **13.81~15.29**（最低 13.81，≥4.5 门槛），文字色与底色各仅 2 个值（同帧瞬切），装饰色仍有 ≥3 个中间色（渐变保留），卡片几何波动 0、`.pb-view` 未重播。改动前留档在 `Pinbranch_Backups/backup/20261213-1500/pre-change/`。
+
+---
+
+## 2026-12-13 第六轮：手机端页面横向挤出修复
+
+**根因（CDP 375px 逐元素实测）**：`page.tsx` 的内容区 `div.flex.flex-1.flex-col` 作为 flex 子项默认 `min-width:auto`，会被搜索栏 / header 的 min-content 撑宽；`header.tsx` 的 `grid-cols-[1fr_auto_1fr]` 中 `1fr` 等价 `minmax(auto,1fr)`，同样按 min-content 撑轨道。375px 视口下内容区实测被撑到 **496.4px**（超出 121.4px），header / 搜索栏 / 网格 / footer 全部跟着变宽，文件夹网格变 3 列（第三列 right=475.6px 被裁），body 的 `overflow-x: clip` 又把溢出直接裁掉 —— 即「完全挤出去、无法缩小」。viewport meta 本身正确（`width=device-width, initial-scale=1`，无 `maximum-scale` / `user-scalable=no`），不是缩放被禁用。
+
+**改动点（2 个代码文件 + 1 处注释）**：
+1. `src/app/page.tsx`：首页视图与合集浏览视图两处内容区均加 `min-w-0`，切断 flex 子项的 min-content 撑宽链。
+2. `src/components/website/header.tsx`：三列 grid 改 `grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]`，允许轨道收缩；桌面宽度充足时表现与原 `1fr` 完全一致。
+3. `src/app/globals.css`：仅订正 12-13(b) 注释（明确 `clip` 只裁溢出、不消除溢出），规则本身不动。
+
+**验证方式**：`npx tsc --noEmit`、`NEXT_DIST_DIR=.next-1213f next build`（BUILD_EXIT=0、`tsconfig.json` 已还原）、`Pinbranch_Backups/verify-20261213f.mjs`（**35/35**：源码静态 9 + 构建产物 CSS 5 + HTTP 8 + CDP 运行时 13）。CDP 375px 实测：`doc/body.scrollWidth` 均 496→**375**、header 宽 **375**、越界元素 179→**0**、文件夹网格 3 列→**2 列**、切换主题后仍零溢出；真实登录态（4 个顶部按钮）全部落在视口内；1280px 桌面 header / 6 列网格 / 按钮位置与修复前逐项一致。回归 12-13(e) 30/30、(d) 34/34、(c) 43/43。改动前留档在 `Pinbranch_Backups/backup/20261213-1515/pre-change/`。
+
+**未改**：viewport meta、按钮文字与功能、搜索栏 / 网格 / 色板 / 主题规则、API、数据库结构、构建与部署配置。零新增请求。
+
+---
+
 ## 致谢 / 许可 / 免责声明
 
 - **[Pintree](https://github.com/Pintree-io/pintree)** — 本项目的上游开源项目

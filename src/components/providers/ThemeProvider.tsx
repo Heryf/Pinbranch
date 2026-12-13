@@ -53,26 +53,46 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove("dark");
     }
+    // 同步 color-scheme：声明页面已自行适配深浅色，
+    // 阻止部分手机浏览器/WebView（微信、夸克等）对页面做「强制暗黑」像素反色
+    // ——那会把白色纸张反成黑色（文件夹区域颜色失真的根源）
+    try {
+      root.style.colorScheme = theme;
+    } catch {
+      // 老浏览器不支持 style.colorScheme，忽略
+    }
     safeSetItem(STORAGE_KEY, theme);
   }, [theme, mounted]);
 
   const toggleTheme = useCallback(() => {
     const root = document.documentElement;
     const seq = ++toggleSeqRef.current;
-    // 1) 立即加上全局过渡抑制类，所有 transition-* 元素在同一帧完成颜色切换
+    const next: Theme = root.classList.contains("dark") ? "light" : "dark";
+    // 1) 加上过渡约束类：窗口内只允许颜色类属性做 180ms 渐变，几何 / transform 锁死
     root.classList.add("theme-switching");
-    // 2) 切换主题（触发 CSS 变量更新）
-    setTheme((prev) => (prev === "light" ? "dark" : "light"));
-    // 3) 两帧后移除抑制类，恢复 hover/active 等微交互的平滑过渡
-    //    rAF×2 保证浏览器已用新颜色重绘完成，再放行动画
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        // 只有最后一次切换才负责移除，防止连点时的时序竞争
-        if (seq === toggleSeqRef.current) {
-          root.classList.remove("theme-switching");
-        }
-      });
-    });
+    // 2) 同步落主题类与 color-scheme，确保与约束窗口同帧生效。
+    //    旧实现依赖 useEffect（paint 之后），可能落在窗口之外而让元素改用
+    //    自身的 transition-all duration-500，重新引入尺寸 / 形变过渡。
+    if (next === "dark") {
+      root.classList.add("dark");
+    } else {
+      root.classList.remove("dark");
+    }
+    try {
+      root.style.colorScheme = next;
+    } catch {
+      // 老浏览器不支持 style.colorScheme，忽略
+    }
+    safeSetItem(STORAGE_KEY, next);
+    setTheme(next);
+    // 3) 覆盖完整颜色渐变期后移除约束类，恢复 hover/active 微交互。
+    //    rAF×2 实测仅 1 帧（~16ms），远短于 180ms 渐变，故改用定时窗口；
+    //    仅最后一次切换负责移除，防止连点时序竞争。
+    window.setTimeout(() => {
+      if (seq === toggleSeqRef.current) {
+        root.classList.remove("theme-switching");
+      }
+    }, 200);
   }, []);
 
   return (

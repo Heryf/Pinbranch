@@ -6,7 +6,6 @@ import {
   Github,
   Twitter,
   Youtube,
-  Linkedin,
   MessageCircle,
   Globe,
   BookOpen,
@@ -24,7 +23,6 @@ const COMMUNITY_LINKS = [
   { key: "bilibiliUrl", icon: Tv, label: "B站" },
   { key: "zhihuUrl", icon: BookOpen, label: "知乎" },
   { key: "youtubeUrl", icon: Youtube, label: "YouTube" },
-  { key: "linkedinUrl", icon: Linkedin, label: "LinkedIn" },
   { key: "contactEmail", icon: Mail, label: "联系邮箱" },
 ];
 

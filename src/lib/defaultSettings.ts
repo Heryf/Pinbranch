@@ -205,6 +205,34 @@ export const defaultSettings: SettingItem[] = [
     group: "feature",
     description: "目录树最大层级（可设 1~5，硬上限锁定 5 层）"
   },
+  {
+    key: "sidebarDisplay",
+    value: "expanded",
+    type: "string",
+    group: "feature",
+    description: "前台侧边栏默认显示方式：expanded 正常展开 / icon 仅显示图标 / collapsed 默认收起（左上角按钮恒可点开）"
+  },
+  {
+    key: "folderColorTheme",
+    value: "classic",
+    type: "string",
+    group: "feature",
+    description: "书签夹全站配色预设 key（custom 表示用下方两个自定义色）"
+  },
+  {
+    key: "folderColorCustomLight",
+    value: "",
+    type: "string",
+    group: "feature",
+    description: "自定义书签夹颜色：浅色主题主色（#RRGGBB）"
+  },
+  {
+    key: "folderColorCustomDark",
+    value: "",
+    type: "string",
+    group: "feature",
+    description: "自定义书签夹颜色：深色主题主色（#RRGGBB）"
+  },
 ];
 
 export const defaultImages = [

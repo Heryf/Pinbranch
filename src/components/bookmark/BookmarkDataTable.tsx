@@ -373,10 +373,10 @@ export function BookmarkDataTable({
                   aria-label="全选书签"
                 />
               </TableHead>
-              <TableHead className="w-[18%]">标题</TableHead>
+              <TableHead className="w-[20%]">标题</TableHead>
               <TableHead className="w-14">图标</TableHead>
-              <TableHead className="w-[16%]">图标地址</TableHead>
-              <TableHead className="w-[22%]">描述</TableHead>
+              <TableHead className="w-[14%]">图标地址</TableHead>
+              <TableHead className="w-[26%]">描述</TableHead>
               <TableHead className="w-20">访问次数</TableHead>
               <TableHead>
                 <Button
@@ -427,7 +427,7 @@ export function BookmarkDataTable({
                       />
                     )}
                   </TableCell>
-                  <TableCell className="w-[18%]">
+                  <TableCell className="w-[20%]">
                     <div className="flex items-center gap-2 min-w-0">
                       {item.type === "folder" ? (
                         <Button
@@ -437,31 +437,34 @@ export function BookmarkDataTable({
                           title={item.title}
                         >
                           <Folder className="w-4 h-4 mr-2 shrink-0" />
-                          <span className="truncate">{item.title}</span>
+                          <span className="line-clamp-2" title={item.title}>{item.title}</span>
                         </Button>
                       ) : (
                         <>
                           {item.isFeatured && <Star className="w-4 h-4 shrink-0 text-yellow-400" />}
-                          <span className="truncate" title={item.title}>{item.title}</span>
+                          <span className="line-clamp-2" title={item.title}>{item.title}</span>
                         </>
                       )}
                     </div>
                   </TableCell>
                   <TableCell className="w-14">
-                    {item.type === "bookmark" && item.icon && (
+                    {item.type === "bookmark" && (
                       <div className="flex items-center justify-center">
                         <img
-                          src={item.icon}
+                          src={item.icon || "/assets/default-icon.svg"}
                           alt="icon"
-                          className="w-8 h-8 rounded-full object-cover border border-border"
+                          className="w-8 h-8 rounded-md object-contain border border-border bg-muted/60"
                           onError={(e) => {
-                            (e.target as HTMLImageElement).style.display = "none";
+                            const img = e.target as HTMLImageElement;
+                            if (!img.src.endsWith("/assets/default-icon.svg")) {
+                              img.src = "/assets/default-icon.svg";
+                            }
                           }}
                         />
                       </div>
                     )}
                   </TableCell>
-                  <TableCell className="w-[16%]">
+                  <TableCell className="w-[14%]">
                     <span
                       className="block truncate text-sm text-muted-foreground"
                       title={item.type === "bookmark" ? item.icon || "" : ""}
@@ -469,9 +472,9 @@ export function BookmarkDataTable({
                       {item.type === "bookmark" ? item.icon || "-" : "-"}
                     </span>
                   </TableCell>
-                  <TableCell className="w-[22%]">
+                  <TableCell className="w-[26%]">
                     <span
-                      className="block truncate"
+                      className="block line-clamp-2"
                       title={item.type === "bookmark" ? item.description || "" : ""}
                     >
                       {item.type === "bookmark" ? item.description || "-" : "-"}

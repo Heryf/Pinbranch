@@ -89,6 +89,9 @@
     /* 兜底背景：避免任何场景下浏览器默认白色画布透出（主题切换瞬间、body 高度不足时） */
     background-color: hsl(var(--background));
     min-height: 100%;
+    /* 始终保留纵向滚动条轨道：主题切换时滚动条出现/消失不再挤动布局，
+       消除「左右收缩」的顿挫感（移动端 overlay 滚动条无感知） */
+    overflow-y: scroll;
   }
   body {
     @apply bg-background text-foreground;
@@ -126,15 +129,29 @@
   mask-size: 48px 5px;
 }
 
-/* ====== 主题切换闪烁修复 ====== */
-/* 主题切换瞬间禁用全局过渡/动画，让所有元素的颜色在同一帧切换，
-   避免 2723+ transition-all 元素分批切换造成的异步闪烁（白色中间帧） */
+/* ====== 主题切换：只做颜色渐变，锁死尺寸 / 位移 / 形变（12-13d） ====== */
+/* 旧规则 transition:none + animation:none 会把 .pb-view 的入场动画
+   （opacity 0→1 + translateY(6px)，fill-mode: both）一并取消，抑制类移除后
+   动画从头重播 —— 整页内容先淡入 / 位移再恢复「先拉伸再恢复」，并连带
+   overflow-y:auto 容器滚动条出现 / 消失造成横向布局抖动。
+   现改为：窗口内把过渡属性统一约束到颜色类、统一 180ms 渐变，
+   不再取消 animation（避免重播），几何 / transform 属性一概不过渡。
+   所有元素同起同止渐变，也保留了原先「避免分批切换闪烁」的效果。
+
+   12-13(e)：color / background-color 从渐变列表移除（= 同帧瞬切）。
+   实测文字色与底色反向插值时，中间帧对比度跌到 1.12（首帧 15.29、
+   末帧 13.81），文字会「闪一下」几乎消失；两者同帧交换则无中间态。
+   装饰性颜色（边框、SVG 填充、描边、阴影、轮廓）仍保留 180ms 渐变，
+   因此整体观感依旧平滑，且不影响字体列表 / 选中态 / 其他样式交互。 */
 html.theme-switching,
 html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
-  transition: none !important;
-  animation: none !important;
+  transition-property: border-color, fill, stroke, box-shadow,
+                       outline-color, text-decoration-color !important;
+  transition-duration: 180ms !important;
+  transition-timing-function: ease-out !important;
+  transition-delay: 0ms !important;
 }
 /* 兜底：当根级 html 没有主题类（首次渲染）时，浏览器滚条颜色跟随主题 */
 @media (prefers-color-scheme: dark) {
@@ -149,189 +166,6 @@ html.theme-switching *::after {
   display: none;             /* Chrome, Safari and Opera */
 }
 
-/* ==========================================================================
-   pb-folder —— 书签集文件夹卡片（任务 B）
-   BEM 命名，全部类名 pb- 前缀；只用 CSS transition，不引 JS 动画库/图片/字体。
-   配色零字面色值：一律由 --pb-folder-color 与 color-mix() 派生。
-   ========================================================================== */
-:root      { --pb-paper: hsl(var(--card)); }
-.dark      { --pb-paper: hsl(var(--card)); }
-
-/* 网格项：三处 overflow 全部 visible，p3 展开后顶部超出 8px 也不会被切 */
-.pb-folder-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  overflow: visible;
-}
-
-/* 容器 132×112；isolation 建栈，不叠 translateZ(0) */
-.pb-folder {
-  position: relative;
-  display: block;
-  width: 132px;
-  height: 112px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  overflow: visible;
-  isolation: isolate;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.pb-folder:focus-visible {
-  outline: 2px solid hsl(var(--primary));
-  outline-offset: 4px;
-  border-radius: 9px;
-}
-/* 桌面 :active 只缩放容器，不触发纸张展开 */
-.pb-folder:active {
-  transform: scale(.98);
-  transition: transform 200ms ease-out;
-}
-
-/* ---- 几何：tab / back / front ---- */
-.pb-folder__tab {
-  position: absolute; left: 0; top: 0;
-  width: 54px; height: 26px;
-  border-radius: 8px 8px 0 0;
-  background: var(--pb-folder-color);
-  opacity: .30;
-  z-index: 1;
-}
-.pb-folder__back {
-  position: absolute; left: 0; top: 10px;
-  width: 132px; height: 90px;
-  border-radius: 9px;
-  background: var(--pb-folder-color);
-  opacity: .74;
-  z-index: 2;
-}
-.pb-folder__front {
-  position: absolute; left: 0; bottom: 0;
-  width: 132px; height: 76px;              /* top = 36 */
-  border-radius: 9px;
-  background: var(--pb-folder-color);
-  opacity: .74;
-  z-index: 6;
-  transform-origin: bottom center;
-  transform: translateY(0);
-  box-shadow: 0 10px 18px color-mix(in srgb, var(--pb-folder-color) 35%, transparent);
-  transition: transform 340ms cubic-bezier(.2, .9, .25, 1);
-}
-/* front 顶部 15px 高光带 */
-.pb-folder__front::before {
-  content: "";
-  position: absolute; left: 0; top: 0;
-  width: 100%; height: 15px;
-  border-radius: 9px 9px 0 0;
-  background: color-mix(in srgb, var(--pb-folder-color) 60%, #fff);
-  opacity: 1;
-}
-
-/* ---- 几何：三张纸（关闭态纸顶 = 36 = front 顶，零露出）---- */
-.pb-folder__paper {
-  position: absolute; left: 50%; bottom: 0;
-  width: 106px; height: 76px;
-  margin-left: -53px;
-  box-sizing: border-box;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--pb-folder-color) 22%, transparent);
-  background: var(--pb-paper, #FFFEFB);
-  transform-origin: bottom center;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 9px 11px 0;
-  transition: transform 420ms cubic-bezier(.34, 1.28, .58, 1);
-}
-.pb-folder__paper--1 { z-index: 3; transform: translate(0px, 6px)  rotate(-1deg)  scale(.90); transition-delay: 80ms; }
-.pb-folder__paper--2 {
-  z-index: 4;
-  background: color-mix(in srgb, var(--pb-paper, #FFFEFB) 92%, var(--pb-folder-color));
-  transform: translate(0px, 3px)  rotate(.8deg)  scale(.95);
-  transition-delay: 40ms;
-}
-.pb-folder__paper--3 { z-index: 5; transform: translate(0px, 0px)  rotate(-.4deg) scale(1);   transition-delay: 0ms; }
-
-/* 纸张内容：4 条横线，宽 56 / 84 / 68 / 44% */
-.pb-folder__paper i {
-  display: block;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--pb-folder-color);
-  opacity: .38;
-}
-.pb-folder__paper i:nth-child(1) { width: 56%; }
-.pb-folder__paper i:nth-child(2) { width: 84%; }
-.pb-folder__paper i:nth-child(3) { width: 68%; }
-.pb-folder__paper i:nth-child(4) { width: 44%; }
-
-/* ---- 展开终态：只动 transform，40ms 节奏，末张 500ms 落定 ---- */
-.pb-folder.is-open .pb-folder__front    { transform: translateY(8px); }
-.pb-folder.is-open .pb-folder__paper--3 { transform: translate(-6px, -44px) rotate(-4deg) scale(1); }
-.pb-folder.is-open .pb-folder__paper--2 { transform: translate(0px,  -30px) rotate(-1deg) scale(1); }
-.pb-folder.is-open .pb-folder__paper--1 { transform: translate(6px,   -16px) rotate(3deg)  scale(1); }
-
-/* 桌面 hover：仅 hover 能力设备生效，避免触屏模拟 :hover 造成点击闪动 */
-@media (hover: hover) {
-  .pb-folder:hover .pb-folder__front    { transform: translateY(8px); }
-  .pb-folder:hover .pb-folder__paper--3 { transform: translate(-6px, -44px) rotate(-4deg) scale(1); }
-  .pb-folder:hover .pb-folder__paper--2 { transform: translate(0px,  -30px) rotate(-1deg) scale(1); }
-  .pb-folder:hover .pb-folder__paper--1 { transform: translate(6px,   -16px) rotate(3deg)  scale(1); }
-  .pb-folder:hover .pb-folder__front,
-  .pb-folder:hover .pb-folder__paper    { will-change: transform; }
-}
-/* will-change 常驻会炸合成层：只在 is-open / hover 时挂 */
-.pb-folder.is-open .pb-folder__front,
-.pb-folder.is-open .pb-folder__paper { will-change: transform; }
-
-/* 深色主题：三层各 +0.06，避免糊成一块 */
-.dark .pb-folder__tab   { opacity: .36; }
-.dark .pb-folder__back  { opacity: .80; }
-.dark .pb-folder__front { opacity: .80; }
-
-/* 减弱动效：只压缩时长，保留 hover/展开终态，纸张不会停在关闭位置 */
-@media (prefers-reduced-motion: reduce) {
-  .pb-folder,
-  .pb-folder__front,
-  .pb-folder__paper { transition-duration: 1ms !important; transition-delay: 0ms !important; }
-}
-
-/* ---- 文字层（在 button 之外，不参与纸张层叠）---- */
-.pb-folder__meta {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 100%;
-  overflow: visible;
-}
-.pb-folder__name {
-  display: block;
-  max-width: 132px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: .875rem;
-  font-weight: 600;
-  color: hsl(var(--foreground));
-}
-.pb-folder__lock {
-  display: inline-block;
-  width: 12px; height: 12px;
-  margin-right: 4px;
-  vertical-align: -2px;
-  color: hsl(var(--primary));
-}
-.pb-folder__count {
-  font-size: .75rem;
-  color: hsl(var(--muted-foreground));
-}
-
 /* ---- 列表 → 详情视图过渡：180ms，淡入 + 上移 6px；返回反向 ---- */
 @keyframes pb-view-enter { from { opacity: 0; transform: translateY(6px);  } to { opacity: 1; transform: translateY(0); } }
 @keyframes pb-view-back  { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
@@ -339,4 +173,32 @@ html.theme-switching *::after {
 .pb-view--back { animation-name: pb-view-back; }
 @media (prefers-reduced-motion: reduce) {
   .pb-view { animation-duration: 1ms !important; }
+  /* 减弱动效偏好下关闭侧边栏过渡，不影响布局与可达性 */
+  [data-sidebar],
+  [data-sidebar] *,
+  [data-sidebar-inset],
+  [data-sidebar-inset] * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ====== 12-13(b) 移动端自适应：打开页面无需手动缩小即可完整显示 ======
+    只收敛宽度与留白，不改 viewport meta、不禁用用户缩放（保留无障碍能力）。
+    注意：overflow-x: clip 只裁掉溢出、不消除溢出；12-13(f) 已通过
+    page.tsx 内容区 min-w-0 + header grid minmax(0,1fr) 从根源消除撑宽。
+    配合 BookmarkGrid 的 min(140px,100%) 网格与 min(132px,100%) 卡片，
+    375px 窄屏下稳定两列。 */
+@media (max-width: 640px) {
+  html { max-width: 100%; }
+  body {
+    max-width: 100%;
+    /* clip 不生成滚动容器，避免与 html 的 overflow-y:scroll 组合出异常滚动 */
+    overflow-x: clip;
+  }
+  /* 前台内容区左右留白 32px → 16px，给网格多留 32px，首屏更完整 */
+  .pb-grid-pad.px-8 {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
 }

@@ -5,13 +5,20 @@ import { Toaster } from "@/components/ui/toaster";
 import "./globals.css";
 import { Analytics } from "@/components/analytics/Analytics";
 import { Toaster as SonnerToaster } from "sonner";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { GoogleAnalytics } from "@next/third-parties/google";
 import { getSiteConfig, getSettingImageIds } from "@/lib/site-config";
+import { resolveFolderColors } from "@/lib/folder-colors";
 
 // 强制动态渲染，确保每次请求都读取最新数据库设置（避免 Vercel 静态化导致设置次日才生效）
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+
+// 文档级 color-scheme 声明：告知浏览器/WebView 页面已自行适配深浅色，
+// 阻止手机端「强制暗黑」把白色纸张等浅色区域反成黑色（颜色失真根源）
+export const viewport: Viewport = {
+  colorScheme: "light dark",
+};
 
 export const generateMetadata = async (): Promise<Metadata> => {
   // 与 RootLayout 共用 React.cache 去重后的同一份数据，整请求只查一次设置表
@@ -49,6 +56,14 @@ export default async function RootLayout({
     clarityId: config.clarityId || "",
   };
 
+  // 12-10：全站文件夹配色首帧注入。resolveFolderColors 严格校验自定义 hex，
+  // 非法值一律回退默认 classic，绝不把后台原始字符串拼进 CSS。
+  const folderColors = resolveFolderColors(
+    config.folderColorTheme,
+    config.folderColorCustomLight,
+    config.folderColorCustomDark
+  );
+
   return (
     <html lang="zh-CN" suppressHydrationWarning>
       <head>
@@ -58,7 +73,15 @@ export default async function RootLayout({
           }}
         />
       </head>
-      <body suppressHydrationWarning>
+      <body
+        suppressHydrationWarning
+        style={
+          {
+            "--ff-color-light": folderColors.light,
+            "--ff-color-dark": folderColors.dark,
+          } as React.CSSProperties
+        }
+      >
         <SiteSettingsProvider value={config} imageIds={imageIds}>
           <ThemeProvider>
             <SessionProvider>{children}</SessionProvider>

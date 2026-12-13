@@ -145,7 +145,7 @@ export function CollectionGrid({ onSelect, className, collections: propCollectio
 
   if (isLoading) {
     return (
-      <div className={cn("grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-5", className)}>
+      <div className={cn("grid gap-4", className)} style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(200px, 100%), 1fr))" }}>
         {[...Array(8)].map((_, i) => (
           <Skeleton key={i} className="h-[180px] rounded-2xl" />
         ))}
@@ -171,7 +171,7 @@ export function CollectionGrid({ onSelect, className, collections: propCollectio
   }
 
   return (
-    <div className={cn("grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-5", className)}>
+    <div className={cn("grid gap-4", className)} style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(200px, 100%), 1fr))" }}>
       {collections.map(collection => (
         <CollectionGridCard
           key={collection.id}

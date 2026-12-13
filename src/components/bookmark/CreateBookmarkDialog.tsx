@@ -1,8 +1,9 @@
 "use client";
 import { toast } from "sonner";
 import { useUrlInfo } from "@/hooks/use-url-info";
+import { FaviconPicker, type FaviconPickerHandle } from "./FaviconPicker";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -81,8 +82,10 @@ export function CreateBookmarkDialog({
     sortOrder: 0
   });
 
-    const { fetching, hasFetched, hasLoadedInfo, availableIcons, fetchInfo, reset } = useUrlInfo(setFormData);
+    const { fetching, hasFetched, hasLoadedInfo, fetchInfo, reset } = useUrlInfo(setFormData);
   const [popoverOpen, setPopoverOpen] = useState(false);
+  // 「获取图标」子模块句柄：url 输入框回车直接触发，等同点击按钮
+  const faviconPickerRef = useRef<FaviconPickerHandle>(null);
 
   useEffect(() => {
     setFormData(prev => ({
@@ -326,8 +329,24 @@ export function CreateBookmarkDialog({
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, url: e.target.value }))
               }
+              onKeyDown={(e) => {
+                // 回车直接触发「获取图标」，等同点击按钮（不提交表单）
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  faviconPickerRef.current?.fetch();
+                }
+              }}
               placeholder="https://example.com"
               required
+            />
+            {/* 获取图标子模块：解析失败按钮置灰并提示，零请求；成功展示候选九宫格 */}
+            <FaviconPicker
+              ref={faviconPickerRef}
+              url={formData.url}
+              currentIcon={formData.icon}
+              onPick={(iconUrl) =>
+                setFormData((prev) => ({ ...prev, icon: iconUrl }))
+              }
             />
           </div>
 
@@ -379,32 +398,6 @@ export function CreateBookmarkDialog({
                     </div>
                   )}
                 </div>
-                {availableIcons.length > 0 && (
-                  <div className="mt-2">
-                    <Label className="text-sm text-muted-foreground">选择图标</Label>
-                    <div className="grid grid-cols-6 gap-2 mt-1">
-                      {availableIcons.map((iconUrl, index) => (
-                        <button
-                          key={index}
-                          type="button"
-                          className={`p-2 border rounded hover:bg-muted ${
-                            formData.icon === iconUrl ? 'border-primary bg-primary/10' : 'border-border'
-                          }`}
-                          onClick={() => setFormData(prev => ({ ...prev, icon: iconUrl }))}
-                        >
-                          <img
-                            src={iconUrl}
-                            alt={`图标 ${index + 1}`}
-                            className="w-6 h-6 object-contain mx-auto"
-                            onError={(e) => {
-                              (e.currentTarget.parentElement as HTMLElement).style.display = 'none';
-                            }}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             </>
           )}

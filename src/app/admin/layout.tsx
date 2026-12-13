@@ -1,6 +1,6 @@
 import { requireAuth } from "@/lib/auth/utils";
 import { AdminSidebar } from "@/components/admin/sidebar";
-import { SidebarProvider } from "@/components/ui/sidebar";
+import { AdminShell } from "@/components/admin/admin-shell";
 
 export default async function AdminLayout({
   children,
@@ -12,12 +12,12 @@ export default async function AdminLayout({
   return (
     <div className="min-h-screen bg-background">
       <div className="flex h-screen">
-        <SidebarProvider>
+        <AdminShell>
           <AdminSidebar />
           <div className="flex-1 flex flex-col">
             {children}
           </div>
-        </SidebarProvider>
+        </AdminShell>
       </div>
     </div>
   );

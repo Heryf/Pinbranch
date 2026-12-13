@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Plus, FolderPlus, ChevronRight, ChevronLeft } from "lucide-react";
+import { Plus, FolderPlus, ChevronRight, ChevronLeft, Search, ListPlus } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { BookmarkDataTable } from "@/components/bookmark/BookmarkDataTable";
 import { CreateBookmarkDialog } from "@/components/bookmark/CreateBookmarkDialog";
+import BatchCreateBookmarkDialog from "@/components/bookmark/BatchCreateBookmarkDialog";
 import { CreateFolderDialog } from "@/components/folder/CreateFolderDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import Link from "next/link";
@@ -60,6 +62,7 @@ export default function BookmarksPage() {
   // 后台记住上次选中的集合（localStorage），刷新后仍停留同一集合
   const LAST_COLLECTION_KEY = "pinbranch_admin_last_collection";
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [isBatchDialogOpen, setIsBatchDialogOpen] = useState(false);
   const [isCreateFolderDialogOpen, setIsCreateFolderDialogOpen] = useState(false);
   const [collections, setCollections] = useState<Collection[]>([]);
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>("");
@@ -77,6 +80,9 @@ export default function BookmarksPage() {
   const [folderPath, setFolderPath] = useState<Array<{ id: string; name: string; parentId: string | null }>>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [allFolders, setAllFolders] = useState<Folder[]>([]);
+  // D2：面包屑旁的文件夹搜索直达
+  const [folderSearchQuery, setFolderSearchQuery] = useState("");
+  const [folderSearchOpen, setFolderSearchOpen] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchParams = useSearchParams();
@@ -189,6 +195,31 @@ export default function BookmarksPage() {
       console.error("Get all folders failed:", error);
     }
   };
+
+  // D2：文件夹路径映射与搜索结果（复用已有 allFolders，纯前端过滤，不新增请求）
+  const folderPathMap = useMemo(
+    () => new Map(allFolders.map((f) => [f.id, f])),
+    [allFolders]
+  );
+  const folderPathText = useCallback((id: string) => {
+    const parts: string[] = [];
+    const seen = new Set<string>();
+    let cur: Folder | undefined = folderPathMap.get(id);
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      parts.unshift(cur.name);
+      cur = cur.parentId ? folderPathMap.get(cur.parentId) : undefined;
+    }
+    return parts.join(" / ");
+  }, [folderPathMap]);
+  const folderSearchResults = useMemo(() => {
+    const q = folderSearchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return allFolders
+      .map((f) => ({ ...f, pathText: folderPathText(f.id) }))
+      .filter((f) => f.name.toLowerCase().includes(q) || f.pathText.toLowerCase().includes(q))
+      .slice(0, 10);
+  }, [allFolders, folderSearchQuery, folderPathText]);
 
   const handleSortChange = async (field: "createdAt" | "updatedAt", order: "asc" | "desc") => {
     setSortField(field);
@@ -416,6 +447,15 @@ export default function BookmarksPage() {
             <Plus className="w-4 h-4 mr-2" />
             添加书签
           </Button>
+
+          <Button
+            onClick={() => setIsBatchDialogOpen(true)}
+            disabled={!selectedCollectionId || loading}
+            variant="outline"
+          >
+            <ListPlus className="w-4 h-4 mr-2" />
+            批量添加
+          </Button>
         </div>
       </AdminHeader>
 
@@ -453,7 +493,7 @@ export default function BookmarksPage() {
         ) : (
           <>
             {/* 文件夹导航路径 - 始终显示 */}
-            <div className="flex items-center gap-2 mb-4">
+            <div className="flex flex-wrap items-center gap-2 mb-4">
               <Button
                 variant="ghost"
                 size="sm"
@@ -477,6 +517,46 @@ export default function BookmarksPage() {
                   </Button>
                 </Fragment>
               ))}
+
+              {/* D2：文件夹搜索直达（基于已加载的 allFolders，点结果调用 handleFolderClick） */}
+              <div className="relative ml-auto w-full sm:w-[220px]">
+                <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={folderSearchQuery}
+                  onChange={(e) => {
+                    setFolderSearchQuery(e.target.value);
+                    setFolderSearchOpen(true);
+                  }}
+                  onFocus={() => setFolderSearchOpen(true)}
+                  onBlur={() => window.setTimeout(() => setFolderSearchOpen(false), 150)}
+                  placeholder="搜索文件夹直达..."
+                  className="h-8 pl-8 text-sm"
+                />
+                {folderSearchOpen && folderSearchQuery.trim() && (
+                  <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-md">
+                    {folderSearchResults.length > 0 ? (
+                      folderSearchResults.map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-sm hover:bg-accent"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setFolderSearchQuery("");
+                            setFolderSearchOpen(false);
+                            handleFolderClick(f.id);
+                          }}
+                        >
+                          <span className="w-full truncate font-medium">{f.name}</span>
+                          <span className="w-full truncate text-xs text-muted-foreground">{f.pathText}</span>
+                        </button>
+                      ))
+                    ) : (
+                      <div className="px-3 py-2 text-sm text-muted-foreground">未找到文件夹</div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* 当没有书签和文件夹时显示空状态 */}
@@ -544,6 +624,20 @@ export default function BookmarksPage() {
             }
             // 内容变更广播：同浏览器其他标签页毫秒级刷新，其他设备走 3s 版本轮询
             void publishUpdate('content');
+          }}
+        />
+
+        {/* 12-10：后台批量添加复用前台弹窗（含自动识别网站信息），不改单条表单交互 */}
+        <BatchCreateBookmarkDialog
+          open={isBatchDialogOpen}
+          onOpenChange={setIsBatchDialogOpen}
+          defaultCollectionId={selectedCollectionId}
+          defaultFolderId={currentFolderId}
+          onSuccess={() => {
+            if (selectedCollectionId) {
+              fetchBookmarks(selectedCollectionId);
+              fetchFolders(selectedCollectionId);
+            }
           }}
         />
 

@@ -241,7 +241,7 @@ export function SearchBar({
                 outline-none border border-border rounded-xl w-full text-sm bg-background
                 ${!inputValue && !isFocused ? 'pl-10' : 'pl-4'}
                 pr-12
-                ${isFocused || inputValue ? 'pb-12' : 'pb-3'}
+                pb-3
                 pt-3
                 focus:ring-1 focus:ring-ring/20
                 hide-scrollbar
@@ -254,8 +254,8 @@ export function SearchBar({
                 wordBreak: 'break-word',
                 msOverflowStyle: 'none',
                 scrollbarWidth: 'none',
-                height: isFocused || inputValue ? '8rem' : '3rem',
-                minHeight: isFocused || inputValue ? '8rem' : '3rem',
+                height: isFocused || inputValue ? '6rem' : '3rem',
+                minHeight: isFocused || inputValue ? '6rem' : '3rem',
                 maxHeight: isFocused || inputValue ? '12rem' : '3rem'
               }}
               onFocus={() => setIsFocused(true)}
@@ -267,31 +267,19 @@ export function SearchBar({
               aria-label={placeholder}
             />
 
+            {/* 引擎选择行：改为输入框下方的正常流布局（自适应缩放），
+                窄屏下 flex-wrap 自动换行、高度自适应，任何引擎选项都完整可见可点，
+                彻底替代旧的「absolute bottom + 固定 3rem + clipPath 裁切」方案 */}
             {(isFocused || inputValue) && (
               <div
-                className={`
-                  absolute bottom-[12px] left-4 flex items-center gap-4 py-1 w-[calc(100%-3rem)]
-                  bg-background transition-all duration-300 ease-in-out
-                  ${isFocused || inputValue
-                    ? 'opacity-100 translate-y-0'
-                    : 'opacity-0 translate-y-4 pointer-events-none'
-                  }
-                `}
-                style={{
-                  pointerEvents: 'auto',
-                  zIndex: 10,
-                  paddingBottom: '0.75rem',
-                  marginBottom: '-0.75rem',
-                  height: '3rem',
-                  clipPath: 'inset(0 0 1px 0)',
-                }}
+                className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-border/50 bg-background/60 p-1.5"
                 onMouseDown={(e) => {
+                  // 阻止点击选项时输入框失焦收起
                   e.preventDefault();
-                  e.stopPropagation();
                 }}
               >
                 {currentEngine === "书签" && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {[
                       { value: 'all', label: '全部合集' },
                       { value: 'current', label: '当前合集' }
@@ -299,7 +287,7 @@ export function SearchBar({
                       <button
                         key={option.value}
                         className={`
-                          text-sm flex items-center gap-2 px-3 py-1.5 rounded-full transition-all
+                          text-sm flex items-center gap-2 rounded-full px-3 py-1.5 transition-all
                           ${currentCollection === option.value
                             ? "bg-accent border border-border text-foreground font-medium"
                             : "text-muted-foreground border border-border/50 hover:border-border"
@@ -314,12 +302,12 @@ export function SearchBar({
                 )}
 
                 {currentEngine === "网页搜索" && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {['Google', 'Bing', 'Yandex', 'Baidu'].map((engine) => (
-                      <button 
+                      <button
                         key={engine}
                         className={`
-                          text-sm flex items-center gap-2 px-3 py-1.5 rounded-full transition-all
+                          text-sm flex items-center gap-2 rounded-full px-3 py-1.5 transition-all
                           ${currentSearchEngine === engine
                             ? "bg-accent border border-border text-foreground font-medium"
                             : "text-muted-foreground border border-border/50 hover:border-border"
@@ -335,12 +323,12 @@ export function SearchBar({
                 )}
 
                 {currentEngine === "AI搜索" && (
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex flex-wrap items-center gap-2">
                     {Object.keys(aiSearchEngines).map((engine) => (
-                      <button 
+                      <button
                         key={engine}
                         className={`
-                          text-sm flex items-center gap-2 px-3 py-1.5 rounded-full transition-all
+                          text-sm flex items-center gap-2 rounded-full px-3 py-1.5 transition-all
                           ${currentAIEngine === engine
                             ? "bg-accent border border-border text-foreground font-medium"
                             : "text-muted-foreground border border-border/50 hover:border-border"
@@ -357,14 +345,13 @@ export function SearchBar({
               </div>
             )}
 
-            <div 
+            <div
               style={{
                 position: 'absolute',
                 right: '0.75rem',
                 top: '50%',
-                transform: isFocused || inputValue
-                  ? `translateY(20px)`
-                  : 'translateY(-50%)',
+                // 引擎选项行已移到输入框下方，发送按钮始终居中即可
+                transform: 'translateY(-50%)',
                 zIndex: 20
               }}
               onMouseDown={(e) => {

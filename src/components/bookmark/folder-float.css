@@ -1,146 +1,131 @@
-/* 书签文件夹悬停开盖 —— 纯 CSS 动画，无 JS、无动画库、无外部字体/图片/资源 */
+/* 书签文件夹卡片 —— 12-13(c) 以参考站 SVG 结构为主要依据
+   动画规则照搬参考站 css/tailwind.css 1828–1918 行：
+   前板 scaleY(0.6) 压扁让位、两张纸 y=12 / y=22 露出、整卡 translateY(-5px)。
+   纯 CSS hover，无 JS / 动画库 / 外部字体图片资源。 */
 
 .folder-float {
-  /* 尺寸变量：可由组件 style 覆盖（--ff-w / --ff-h） */
-  --ff-w: 260px;
-  --ff-h: 196px;
-  --ff-r: 16px;
-  --ff-tab: 12px;
-
-  /* 浅色主题 = 浅蓝 */
-  --ff-back: #5E9FD6;
-  --ff-front-top: #AED3EF;
-  --ff-front-bottom: #93C6E9;
-  --ff-paper: #FFFFFF;
-  --ff-bar: #EAF2F9;
-  --ff-line: #D7E6F2;
-  --ff-shadow: rgba(40, 80, 130, .18);
+  /* 尺寸：由接入层 style 覆盖 --ff-w；SVG 自带 100:80 viewBox，等比缩放 */
+  --ff-w: 100px;
+  /* 全站配色：RootLayout 首帧注入 --ff-color-light / --ff-color-dark，
+     后台「文件夹颜色」设置继续生效；变量缺失时回退默认 classic。 */
+  --folderColor: var(--ff-color-light, #5E9FD6);
+  --ff-back-c: color-mix(in srgb, var(--folderColor) 84%, black);
 
   display: block;
-  box-sizing: border-box;
   width: var(--ff-w);
   max-width: 100%;
-  /* 顶部标签 top:-12px，靠 padding-top 抵消，保证不被裁切 */
-  padding-top: var(--ff-tab);
   overflow: visible;
-  color: #123A5E;
   text-decoration: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 深色主题 = 宝石绿（只换颜色，动画规则完全不变） */
 .dark .folder-float,
 [data-theme="dark"] .folder-float {
-  --ff-back: #0E9F6E;
-  --ff-front-top: #2BB673;
-  --ff-front-bottom: #17A567;
-  --ff-bar: #E9F7EF;
-  --ff-line: #CDEEDD;
-  --ff-shadow: rgba(4, 60, 40, .35);
-  color: #F0FFF7;
+  --folderColor: var(--ff-color-dark, #0E9F6E);
 }
 
-.ff-folder {
-  position: relative;
-  box-sizing: border-box;
+/* ===== 参考站原样规则（仅把 :hover 挂在 .folder-card 上，结构一致） ===== */
+.folder-card {
+  /* 12-13(d)：收窄 all → 只过渡整卡位移，颜色渐变由 theme-switching 窗口统一接管 */
+  transition: transform 0.2s ease-in;
+}
+
+.folder__svg {
+  display: block;
   width: 100%;
-  height: var(--ff-h);
-  overflow: visible;
-  isolation: isolate;
+  height: auto;
 }
 
-/* 后板 + 左上角标签 */
-.ff-back {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--ff-r);
-  background: var(--ff-back);
-  z-index: 0;
+/* 双声明：老 WebView 不支持 color-mix 时第二条失效，回退纯主色，绝不透出深色底 */
+.folder__back {
+  fill: var(--folderColor);
+  fill: var(--ff-back-c);
+  rx: 10;
+  ry: 10;
 }
 
-.ff-back::before {
-  content: "";
-  position: absolute;
-  top: -12px;
-  left: 2px;
-  width: 40%;
-  height: 28px;
-  border-radius: var(--ff-r) var(--ff-r) 0 0;
-  background: var(--ff-back);
+/* 纸张用显式字面色值，不经 var()/color-mix()，手机浅色模式下不会变黑 */
+.paper-1 {
+  fill: #e6e6e6;
+  /* 12-13(d)：只列出 hover 真正变化的属性，避免 all 把无关尺寸属性也带入过渡 */
+  transition: y 0.3s ease-in-out, transform 0.3s ease-in-out;
+  rx: 10;
+  ry: 10;
 }
 
-/* 白色纸张：静止时只从后板上沿露出约 8px 白边 */
-.ff-paper {
-  position: absolute;
-  left: 9%;
-  right: 9%;
-  top: 26%;
-  height: 44%;
-  border-radius: 7px;
-  background: var(--ff-paper);
-  box-shadow: 0 6px 14px var(--ff-shadow);
-  z-index: 1;
-  transform: translateY(0);
-  /* 关闭：340ms 平滑收回 */
-  transition: transform 340ms cubic-bezier(.22, 1, .36, 1),
-              box-shadow 340ms cubic-bezier(.22, 1, .36, 1);
+.paper-2 {
+  fill: #e6e6e6;
+  /* 12-13(d)：只列出 hover 真正变化的属性，避免 all 把无关尺寸属性也带入过渡 */
+  transition: y 0.3s ease-in-out, transform 0.3s ease-in-out;
+  rx: 10;
+  ry: 10;
 }
 
-/* 纸张顶部「地址栏」装饰条 */
-.ff-paper::before {
-  content: "";
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  top: 16%;
-  height: 9%;
-  border-radius: 5px;
-  background: var(--ff-bar);
+.paper-1:nth-child(2) { fill: #f2f2f2; }
+.paper-1:nth-child(3) { fill: #ffffff; }
+.paper-2:nth-child(2) { fill: #f2f2f2; }
+.paper-2:nth-child(3) { fill: #ffffff; }
+
+.folder__front {
+  fill: var(--folderColor);
+  rx: 10;
+  ry: 10;
+  transform-origin: bottom;
+  /* 12-13(d)：fill 保留颜色渐变；其余为 hover 打开态实际变化的几何 / transform 属性 */
+  transition: fill 0.3s ease-in-out, transform 0.3s ease-in-out,
+              y 0.3s ease-in-out, height 0.3s ease-in-out,
+              rx 0.3s ease-in-out, ry 0.3s ease-in-out;
 }
 
-/* 两条 3px 内容线：上 100% 宽、下 70% 宽 */
-.ff-paper::after {
-  content: "";
-  position: absolute;
-  left: 12%;
-  right: 12%;
-  top: 44%;
-  height: 26%;
-  background:
-    linear-gradient(var(--ff-line), var(--ff-line)) left top / 100% 3px no-repeat,
-    linear-gradient(var(--ff-line), var(--ff-line)) left 70% / 70% 3px no-repeat;
+/* ===== 打开态：前板压扁让位，两张纸同步露出、平行零倾斜 ===== */
+.folder-card:hover {
+  transform: translateY(-5px);
 }
 
-/* 前板：静止态完全方正、无倾斜、无透视变形 */
-.ff-front {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 70%;
-  box-sizing: border-box;
-  border-radius: var(--ff-r);
-  background: linear-gradient(180deg, var(--ff-front-top), var(--ff-front-bottom));
-  box-shadow: 0 10px 20px var(--ff-shadow);
-  z-index: 2;
-  transform: perspective(720px) rotateX(0deg);
-  transform-origin: 50% 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 4px;
-  padding: 14px 18px;
+.folder-card:hover .paper-1 {
+  y: 12;
+  transform: translateY(0%);
+}
+
+.folder-card:hover .paper-2 {
+  y: 22;
+  transform: translateY(0%);
+}
+
+.folder-card:hover .folder__front {
+  rx: 13;
+  ry: 13;
+  y: 10;
+  height: 80;
+  transform: skewY(0deg) scaleY(0.6);
+}
+
+.folder-card:hover .folder__front.right {
+  rx: 13;
+  ry: 13;
+  y: 0;
+  height: 80;
+  transform: skewY(0deg) scaleY(0.6);
+}
+
+/* ===== 卡片标题（参考站把标题放在 SVG 下方，压扁前板时文字不变形） ===== */
+.ff-icon {
+  display: block;
+  width: 100%;
+}
+
+.ff-caption {
+  display: block;
+  margin-top: 6px;
+  text-align: center;
   color: inherit;
-  transition: transform 520ms cubic-bezier(.22, 1, .36, 1),
-              box-shadow 520ms cubic-bezier(.22, 1, .36, 1);
 }
 
-.ff-front .lab {
+.ff-caption .lab {
   display: block;
   max-width: 100%;
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
   white-space: nowrap;
@@ -148,73 +133,27 @@
   text-overflow: ellipsis;
 }
 
-.ff-front .ff-sub {
+.ff-caption .ff-sub {
   display: block;
   max-width: 100%;
-  font-size: 11px;
-  font-weight: 400;
+  font-size: 9px;
   line-height: 1.3;
-  opacity: .78;
+  opacity: .7;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* ===== 唯一两条交互动画规则 ===== */
-/* 前板以底边为轴向后翻开 32° */
-.folder-float:hover .ff-front {
-  transform: perspective(720px) rotateX(-32deg);
-  transition: transform 520ms cubic-bezier(.22, 1, .36, 1);
-}
-
-/* 白纸向上跳出 30px，带轻微回弹 */
-.folder-float:hover .ff-paper {
-  transform: translateY(-30px);
-  transition: transform 520ms cubic-bezier(.3, 1.35, .5, 1);
-}
+/* 小尺寸变体：SVG 坐标固定天然自适应，只收标题字号，不覆盖动画幅度 */
+.folder-float--sm .ff-caption .lab { font-size: 12px; }
+.folder-float--sm .ff-caption .ff-sub { font-size: 9px; }
 
 /* 无障碍：尊重系统「减少动态效果」偏好 */
 @media (prefers-reduced-motion: reduce) {
-  .ff-front,
-  .ff-paper,
-  .folder-float:hover .ff-front,
-  .folder-float:hover .ff-paper {
+  .folder-card,
+  .paper-1,
+  .paper-2,
+  .folder__front {
     transition-duration: .01ms;
   }
-}
-
-/* ===== 小尺寸变体（网格接入用，约 132x112）：内部 px 同步缩放，动画规则不变 ===== */
-.folder-float--sm {
-  --ff-r: 10px;
-  --ff-tab: 10px;
-}
-
-.folder-float--sm .ff-back::before {
-  top: -10px;
-  height: 22px;
-  border-radius: 10px 10px 0 0;
-}
-
-.folder-float--sm .ff-paper {
-  border-radius: 5px;
-  box-shadow: 0 4px 10px var(--ff-shadow);
-}
-
-.folder-float--sm .ff-front {
-  padding: 10px 12px;
-  gap: 2px;
-  box-shadow: 0 6px 12px var(--ff-shadow);
-}
-
-.folder-float--sm .ff-front .lab {
-  font-size: 13px;
-}
-
-.folder-float--sm .ff-front .ff-sub {
-  font-size: 10px;
-}
-
-/* 小尺寸下白纸上跳幅度收窄，避免越过容器顶部（置于动画规则后，等特异性后者胜出） */
-.folder-float--sm:hover .ff-paper {
-  transform: translateY(-16px);
 }

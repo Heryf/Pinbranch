@@ -7,7 +7,6 @@ import { BookmarkGrid } from "@/components/bookmark/BookmarkGrid";
 import { Header } from "@/components/website/header";
 import { Footer } from "@/components/website/footer";
 import { BackToTop } from "@/components/website/back-to-top";
-import { DoodleDecor } from "@/components/website/doodle-decor";
 import { SearchBar } from "@/components/search/SearchBar";
 import { CollectionGrid } from "@/components/collection/CollectionGrid";
 import { Library } from "lucide-react";
@@ -41,6 +40,18 @@ function SearchParamsComponent() {
 
   // 使用 useSettings hook 复用 sessionStorage 缓存（减少 API 请求）
   const { settings: featureSettings } = useSettings("feature");
+
+  // 12-10：侧边栏默认形态由后台「全站全局设置」决定，不再用每访客 cookie 三态。
+  // SidebarProvider 用非受控 defaultOpen：管理员与访客点左上角按钮仍可自由展开/收起。
+  const rawSidebarDisplay = String(featureSettings?.sidebarDisplay ?? "expanded");
+  const sidebarDisplay: "expanded" | "icon" | "collapsed" =
+    rawSidebarDisplay === "icon" || rawSidebarDisplay === "collapsed"
+      ? rawSidebarDisplay
+      : "expanded";
+  const sidebarDefaultOpen = sidebarDisplay === "expanded";
+  // collapsed=默认整条收起（抽屉式）；icon/expanded=折叠时收成窄图标栏
+  const sidebarCollapsible: "icon" | "offcanvas" =
+    sidebarDisplay === "collapsed" ? "offcanvas" : "icon";
 
   // 加载 collections（仅首次挂载执行一次）
   useEffect(() => {
@@ -166,9 +177,7 @@ function SearchParamsComponent() {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <div className="flex flex-1">
-        <SidebarProvider>
-          {/* 涂鸦装饰层：背景点缀，不参与交互 */}
-          <DoodleDecor />
+        <SidebarProvider defaultOpen={sidebarDefaultOpen}>
           {isLoading && !collections.length ? (
             <div className="flex flex-1 items-center justify-center">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
@@ -185,8 +194,9 @@ function SearchParamsComponent() {
                 collections={collections}
                 collectionsLoading={isLoading}
                 refreshTrigger={refreshTrigger}
+                collapsible={sidebarCollapsible}
               />
-              <div className="flex flex-1 flex-col">
+              <div className="flex min-w-0 flex-1 flex-col">
                 <Header
                   selectedCollectionId=""
                   currentFolderId={null}
@@ -233,8 +243,11 @@ function SearchParamsComponent() {
                 collections={collections}
                 collectionsLoading={isLoading}
                 refreshTrigger={refreshTrigger}
+                collapsible={sidebarCollapsible}
               />
-              <div className="flex flex-1 flex-col">
+              {/* min-w-0：flex 子项默认 min-width:auto 会被搜索栏/header 的 min-content 撑宽，
+                  375px 手机上内容区被撑到 ~496px，整页右移后裁切且无法缩放查看 */}
+              <div className="flex min-w-0 flex-1 flex-col">
                 <Header
                   selectedCollectionId={selectedCollectionId}
                   currentFolderId={currentFolderId}
@@ -268,6 +281,7 @@ function SearchParamsComponent() {
                     searchScope={searchScope}
                     onSearchChange={handleSearch}
                     onFolderNavigate={handleFolderSelect}
+                    onFolderSelect={(id, collectionId) => handleFolderSelect(id, collectionId)}
                     showSearchPath={showSearchPath}
                   />
                 </div>
@@ -289,12 +303,12 @@ export default function Page() {
         {/* 首屏骨架：先出文件夹骨架，再出书签，降低感知等待 */}
         <div className="w-full max-w-7xl space-y-6 px-6">
           <Skeleton className="h-10 w-52 rounded-xl" />
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(150px, 100%), 1fr))" }}>
             {[...Array(8)].map((_, i) => (
               <Skeleton key={i} className="h-[112px] rounded-xl" />
             ))}
           </div>
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(240px, 100%), 1fr))" }}>
             {[...Array(8)].map((_, i) => (
               <Skeleton key={i} className="h-[90px] rounded-xl" />
             ))}

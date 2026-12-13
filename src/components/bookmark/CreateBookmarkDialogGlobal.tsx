@@ -1,8 +1,9 @@
 "use client";
 import { toast } from "sonner";
 import { useUrlInfo } from "@/hooks/use-url-info";
+import { FaviconPicker, type FaviconPickerHandle } from "./FaviconPicker";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -13,13 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import Link from "next/link";
 import { Switch } from "@/components/ui/switch";
@@ -82,7 +76,9 @@ export default function CreateBookmarkDialogGlobal({
     sortOrder: 0
   });
 
-    const { fetching, hasFetched, hasLoadedInfo, availableIcons, fetchInfo, reset } = useUrlInfo(setFormData);
+    const { fetching, hasFetched, hasLoadedInfo, fetchInfo, reset } = useUrlInfo(setFormData);
+  // 「获取图标」子模块句柄：url 输入框回车直接触发，等同点击按钮
+  const faviconPickerRef = useRef<FaviconPickerHandle>(null);
 
   // 修改 useEffect，当对话框关闭时重置所有状态
   useEffect(() => {
@@ -139,6 +135,7 @@ export default function CreateBookmarkDialogGlobal({
 
   // 在组件内部，我们将使用 props 中的 open 和 onOpenChange，而不是创建新的状态
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [collectionPopoverOpen, setCollectionPopoverOpen] = useState(false);
 
   // 抓取只做「立即回填默认值 → 后台静默替换」，失败仅轻提示，不阻塞手填与保存
   const handleGetInfo = async () => {
@@ -288,23 +285,51 @@ export default function CreateBookmarkDialogGlobal({
 
           <div className="space-y-2">
             <Label>合集</Label>
-            <Select
-              value={formData.collectionId}
-              onValueChange={(value) => {
-                setFormData(prev => ({ ...prev, collectionId: value, folderId: "" }));
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="选择合集" />
-              </SelectTrigger>
-              <SelectContent>
-                {collections?.map((collection) => (
-                  <SelectItem key={collection.id} value={collection.id}>
-                    {collection.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {/* D1：普通 Select 改为可搜索 Combobox，复用文件夹下拉同套 Command+Popover */}
+            <Popover open={collectionPopoverOpen} onOpenChange={setCollectionPopoverOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={collectionPopoverOpen}
+                  className="w-full min-w-0 justify-between"
+                >
+                  <span className="min-w-0 flex-1 truncate text-left">
+                    {collections.find(c => c.id === formData.collectionId)?.name || "选择合集"}
+                  </span>
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-full p-0">
+                <Command>
+                  <CommandInput placeholder="搜索合集..." />
+                  <CommandList>
+                    <CommandEmpty>未找到合集</CommandEmpty>
+                    <CommandGroup>
+                      {collections.map((collection) => (
+                        <CommandItem
+                          key={collection.id}
+                          value={collection.name}
+                          onSelect={() => {
+                            // 切换合集清空已选文件夹，避免错挂
+                            setFormData(prev => ({ ...prev, collectionId: collection.id, folderId: "" }));
+                            setCollectionPopoverOpen(false);
+                          }}
+                        >
+                          <Check
+                            className={cn(
+                              "mr-2 h-4 w-4",
+                              formData.collectionId === collection.id ? "opacity-100" : "opacity-0"
+                            )}
+                          />
+                          <span className="min-w-0 flex-1 truncate">{collection.name}</span>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
           </div>
 
           <div className="space-y-2">
@@ -325,27 +350,31 @@ export default function CreateBookmarkDialogGlobal({
               </PopoverTrigger>
               <PopoverContent className="w-full p-0">
                 <Command>
-                  <CommandInput placeholder="搜索文件夹..." />
+                  <CommandInput placeholder="搜索文件夹名称或路径..." />
                   <CommandList>
-                    <CommandEmpty>未找到文件夹</CommandEmpty>
+                    {/* D1：未选合集时给出明确提示，不报错、不展示空列表 */}
+                    <CommandEmpty>{formData.collectionId ? "未找到文件夹" : "请先选择合集"}</CommandEmpty>
                     <CommandGroup>
-                      <CommandItem
-                        onSelect={() => {
-                          setFormData(prev => ({ ...prev, folderId: "" }));
-                          setPopoverOpen(false);
-                        }}
-                      >
-                        <Check
-                          className={cn(
-                            "mr-2 h-4 w-4",
-                            !formData.folderId ? "opacity-100" : "opacity-0"
-                          )}
-                        />
-                        <span>根目录</span>
-                      </CommandItem>
+                      {formData.collectionId && (
+                        <CommandItem
+                          onSelect={() => {
+                            setFormData(prev => ({ ...prev, folderId: "" }));
+                            setPopoverOpen(false);
+                          }}
+                        >
+                          <Check
+                            className={cn(
+                              "mr-2 h-4 w-4",
+                              !formData.folderId ? "opacity-100" : "opacity-0"
+                            )}
+                          />
+                          <span>根目录</span>
+                        </CommandItem>
+                      )}
                       {folders.map((folder) => (
                         <CommandItem
                           key={folder.id}
+                          value={`${folder.name} ${folder.displayName || folder.name}`}
                           onSelect={() => {
                             setFormData(prev => ({ ...prev, folderId: folder.id }));
                             setPopoverOpen(false);
@@ -376,8 +405,24 @@ export default function CreateBookmarkDialogGlobal({
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, url: e.target.value }))
               }
+              onKeyDown={(e) => {
+                // 回车直接触发「获取图标」，等同点击按钮（不提交表单）
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  faviconPickerRef.current?.fetch();
+                }
+              }}
               placeholder="https://example.com"
               required
+            />
+            {/* 获取图标子模块：解析失败按钮置灰并提示，零请求；成功展示候选九宫格 */}
+            <FaviconPicker
+              ref={faviconPickerRef}
+              url={formData.url}
+              currentIcon={formData.icon}
+              onPick={(iconUrl) =>
+                setFormData((prev) => ({ ...prev, icon: iconUrl }))
+              }
             />
           </div>
 
@@ -430,32 +475,6 @@ export default function CreateBookmarkDialogGlobal({
                     </div>
                   )}
                 </div>
-                {availableIcons.length > 0 && (
-                  <div className="mt-2">
-                    <Label className="text-sm text-gray-500">Select an icon</Label>
-                    <div className="grid grid-cols-6 gap-2 mt-1">
-                      {availableIcons.map((iconUrl, index) => (
-                        <button
-                          key={index}
-                          type="button"
-                          className={`p-2 border rounded hover:bg-gray-100 ${
-                            formData.icon === iconUrl ? 'border-blue-500 bg-blue-50' : 'border-gray-200'
-                          }`}
-                          onClick={() => setFormData(prev => ({ ...prev, icon: iconUrl }))}
-                        >
-                          <img
-                            src={iconUrl}
-                            alt={`Icon ${index + 1}`}
-                            className="w-6 h-6 object-contain mx-auto"
-                            onError={(e) => {
-                              (e.currentTarget.parentElement as HTMLElement).style.display = 'none';
-                            }}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             </>
           )}

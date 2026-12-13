@@ -43,6 +43,8 @@ interface WebsiteSidebarProps {
   collectionsLoading?: boolean;
   /** 内容变更广播计数：>0 时绕 CDN 缓存重新拉取 folders/all */
   refreshTrigger?: number;
+  /** 后台全站设置：折叠行为（icon 收成图标栏 / offcanvas 整条收起） */
+  collapsible?: "icon" | "offcanvas" | "none";
 }
 
 export function WebsiteSidebar({
@@ -54,6 +56,7 @@ export function WebsiteSidebar({
   collections: propCollections,
   collectionsLoading,
   refreshTrigger = 0,
+  collapsible = "icon",
 }: WebsiteSidebarProps) {
   const [localCollections, setLocalCollections] = useState<Collection[]>([]);
   // folders/all 原始数据：挂载即发出，与 page.tsx 的 collections 请求并行
@@ -248,6 +251,17 @@ export function WebsiteSidebar({
     }
   };
 
+  // 12-13(b)：左上角标题 logo 统一指向「第一个合集」页面（后台 logo 是 <Link href="/">，
+  // 跳到前台后首屏本来就会自动打开第一个合集）。前台走 SPA 切换、不修改 URL；
+  // 无合集时退回 home，避免空点击。侧边栏内的「书签集」入口不受影响。
+  const handleLogoClick = () => {
+    if (collections.length > 0) {
+      handleCollectionSelect(collections[0]);
+    } else {
+      handleGoHome();
+    }
+  };
+
   // 点击文件夹：右侧切换到该文件夹（SPA 纯客户端切换，不修改 URL）
   const handleFolderSelect = (folderId: string, collectionId: string) => {
     if (onFolderSelect) {
@@ -280,11 +294,11 @@ export function WebsiteSidebar({
               paddingLeft: `${folder.level * 14 + 10}px`,
             }}
           >
-            <div className="flex items-center gap-1.5 flex-1 min-w-0 py-1">
+            <div className="flex items-center gap-1.5 flex-1 min-w-0 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:py-0">
               {folder.children.length > 0 ? (
                 <div
                   onClick={(e) => toggleFolder(folder.id, e)}
-                  className="shrink-0 p-0.5 rounded hover:bg-sidebar-accent cursor-pointer transition-colors"
+                  className="shrink-0 p-0.5 rounded hover:bg-sidebar-accent cursor-pointer transition-colors group-data-[collapsible=icon]:hidden"
                 >
                   <ChevronRight
                     className={cn(
@@ -294,7 +308,7 @@ export function WebsiteSidebar({
                   />
                 </div>
               ) : (
-                <div className="w-4 shrink-0" />
+                <div className="w-4 shrink-0 group-data-[collapsible=icon]:hidden" />
               )}
               <div className="shrink-0">
                 {expandedFolders.has(folder.id) ? (
@@ -319,7 +333,7 @@ export function WebsiteSidebar({
               </div>
               <span
                 className={cn(
-                  "truncate text-[13px] leading-5",
+                  "truncate text-[13px] leading-5 group-data-[collapsible=icon]:hidden",
                   currentFolderId === folder.id && selectedCollectionId === collectionId
                     ? "text-primary font-medium"
                     : "text-foreground/90"
@@ -335,7 +349,7 @@ export function WebsiteSidebar({
         {/* 子文件夹展开动画 */}
         <div
           className={cn(
-            "overflow-hidden transition-all duration-300 ease-out",
+            "overflow-hidden transition-all duration-300 ease-out group-data-[collapsible=icon]:hidden",
             expandedFolders.has(folder.id) && folder.children.length > 0
               ? "max-h-[1000px] opacity-100"
               : "max-h-0 opacity-0"
@@ -360,8 +374,11 @@ export function WebsiteSidebar({
   };
 
   return (
-    <Sidebar className="flex flex-col h-screen bg-sidebar border-r border-border/40">
-      <SidebarHeader className="flex-shrink-0 px-3 py-3">
+    <Sidebar
+      collapsible={collapsible}
+      className="flex flex-col h-screen bg-sidebar border-r border-border/40"
+    >
+      <SidebarHeader className="flex-shrink-0 px-3 py-3 group-data-[collapsible=icon]:px-1 group-data-[collapsible=icon]:py-2">
         <SidebarMenu>
           <SidebarMenuItem>
             {loading ? (
@@ -370,9 +387,9 @@ export function WebsiteSidebar({
               <SidebarMenuButton
                 size="lg"
                 className="hover:bg-transparent rounded-lg pr-0"
-                onClick={handleGoHome}
+                onClick={handleLogoClick}
               >
-                <div className="pl-2 flex items-center gap-2.5 justify-center rounded-lg pr-0 w-full h-[44px] cursor-pointer">
+                <div className="pl-2 flex items-center gap-2.5 justify-center rounded-lg pr-0 w-full h-[44px] cursor-pointer group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:pl-0 group-data-[collapsible=icon]:gap-0">
                   {isLoading ? (
                     <Skeleton className="w-8 h-8 rounded-lg" />
                   ) : (
@@ -384,7 +401,7 @@ export function WebsiteSidebar({
                       className="rounded-lg object-contain block"
                     />
                   )}
-                  <span className="text-base font-bold text-foreground tracking-tight leading-none flex items-center justify-center doodle-underline">
+                  <span className="text-base font-bold text-foreground tracking-tight leading-none flex items-center justify-center doodle-underline group-data-[collapsible=icon]:hidden">
                     {websiteName}
                   </span>
                 </div>
@@ -394,10 +411,10 @@ export function WebsiteSidebar({
         </SidebarMenu>
       </SidebarHeader>
 
-      <div className="mx-3 h-px bg-border/40" />
+      <div className="mx-3 h-px bg-border/40 group-data-[collapsible=icon]:hidden" />
 
-      <SidebarContent className="flex-1 min-h-0 overflow-y-auto hide-scrollbar px-2 py-3">
-        <SidebarGroup className="space-y-1">
+      <SidebarContent className="flex-1 min-h-0 overflow-y-auto hide-scrollbar px-2 py-3 group-data-[collapsible=icon]:px-1">
+        <SidebarGroup className="space-y-1 group-data-[collapsible=icon]:p-1">
           {/* 书签集入口 - 固定在顶部 */}
           <SidebarMenu className="space-y-0.5">
             <SidebarMenuItem>
@@ -411,7 +428,7 @@ export function WebsiteSidebar({
                     : ""
                 )}
               >
-                <div className="flex items-center gap-1.5 w-full py-1.5">
+                <div className="flex items-center gap-1.5 w-full py-1.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:py-0">
                   <Library
                     className={cn(
                       "h-3.5 w-3.5 shrink-0 transition-colors duration-200",
@@ -422,7 +439,7 @@ export function WebsiteSidebar({
                   />
                   <span
                     className={cn(
-                      "truncate text-[13px] leading-5",
+                      "truncate text-[13px] leading-5 group-data-[collapsible=icon]:hidden",
                       !selectedCollectionId
                         ? "text-primary font-medium"
                         : "text-foreground/90"
@@ -430,7 +447,7 @@ export function WebsiteSidebar({
                   >
                     书签集
                   </span>
-                  <span className="ml-auto text-[10px] text-muted-foreground/50 font-medium">
+                  <span className="ml-auto text-[10px] text-muted-foreground/50 font-medium group-data-[collapsible=icon]:hidden">
                     {collections.length}
                   </span>
                 </div>
@@ -438,10 +455,10 @@ export function WebsiteSidebar({
             </SidebarMenuItem>
           </SidebarMenu>
 
-          <div className="mx-2 my-1 h-px bg-border/30" />
+          <div className="mx-2 my-1 h-px bg-border/30 group-data-[collapsible=icon]:hidden" />
 
           {/* 合集列表标题 */}
-          <div className="px-2.5 pb-2 flex items-center justify-between">
+          <div className="px-2.5 pb-2 flex items-center justify-between group-data-[collapsible=icon]:hidden">
             <span className="text-[11px] font-semibold text-muted-foreground/50 uppercase tracking-wider">
               书签合集
             </span>
@@ -473,10 +490,10 @@ export function WebsiteSidebar({
                             : ""
                         )}
                       >
-                        <div className="flex items-center gap-1.5 flex-1 min-w-0 py-1">
+                        <div className="flex items-center gap-1.5 flex-1 min-w-0 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:py-0">
                           <div
                             onClick={(e) => toggleCollection(collection.id, e)}
-                            className="shrink-0 p-0.5 rounded hover:bg-sidebar-accent cursor-pointer transition-colors"
+                            className="shrink-0 p-0.5 rounded hover:bg-sidebar-accent cursor-pointer transition-colors group-data-[collapsible=icon]:hidden"
                           >
                             <ChevronRight
                               className={cn(
@@ -495,7 +512,7 @@ export function WebsiteSidebar({
                           />
                           <span
                             className={cn(
-                              "truncate text-[13px] leading-5",
+                              "truncate text-[13px] leading-5 group-data-[collapsible=icon]:hidden",
                               isSelected
                                 ? "text-primary font-medium"
                                 : "text-foreground/90"
@@ -511,7 +528,7 @@ export function WebsiteSidebar({
                     {/* 合集的文件夹树 - 带动画 */}
                     <div
                       className={cn(
-                        "overflow-hidden transition-all duration-300 ease-out",
+                        "overflow-hidden transition-all duration-300 ease-out group-data-[collapsible=icon]:hidden",
                         isExpanded && folderTree.length > 0
                           ? "max-h-[2000px] opacity-100"
                           : "max-h-0 opacity-0"

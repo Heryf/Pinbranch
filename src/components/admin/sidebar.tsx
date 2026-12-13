@@ -23,7 +23,6 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
   SidebarGroup,
-  SidebarRail,
 } from "@/components/ui/sidebar";
 
 import { cn } from "@/lib/utils";
@@ -83,7 +82,7 @@ export function AdminSidebar() {
   const websiteName = settings?.websiteName || "Pinbranch";
 
   return (
-    <Sidebar>
+    <Sidebar collapsible="icon">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -179,7 +178,6 @@ export function AdminSidebar() {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   );
 }

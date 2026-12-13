@@ -1,18 +1,18 @@
 'use client';
 
 /**
- * 书签文件夹「悬停开盖」动态图标卡片。
+ * 书签文件夹卡片 —— 12-13(c) 改用参考站 SVG 结构（5 个 rect / viewBox 0 0 100 80）。
  *
- * 动画 100% 由 folder-float.css 的 :hover 驱动：本文件不含任何 JS 状态、
- * 事件监听、定时器或动画库，可在 map() 中渲染 50+ 实例而不增加 JS 开销。
+ * 打开动画 100% 由 folder-float.css 的 :hover 驱动：前板 scaleY(0.6) 压扁让位、
+ * 两张纸 y=12 / y=22 露出、整卡 translateY(-5px)，零 JS、零动画库、零外部资源。
+ * SVG 坐标固定，尺寸由 --ff-w 等比缩放，因此大小卡片共用同一套动画，无需 sm 覆盖。
  *
- * 落地适配（不改变提示词要求的四层 class 结构）：
- * 1. 最外层在有 href 时渲染 <a>、无 href 时渲染 <div>，用动态标签实现
- *    「有 href 可跳转」，避免额外再包一层 DOM；
- * 2. href 做协议白名单，阻断 javascript: / data: 等危险 URL（安全加固）；
- * 3. 点击进文件夹的导航不放在本组件内（保持零事件），由接入层
- *    BookmarkGrid 用 <button> 包裹处理，且维持纯 SPA、不改 URL；
- * 4. style 可覆盖 --ff-w / --ff-h 以适配不同网格列宽，默认 260x196 不变。
+ * 保留的既有能力：
+ * 1. 最外层在有 href 时渲染 <a>、无 href 时渲染 <div>，避免额外 DOM；
+ * 2. href 做协议白名单，阻断 javascript: / data: 等危险 URL；
+ * 3. 点击进文件夹的导航由接入层 BookmarkGrid 用 <button> 处理，维持纯 SPA、不改 URL；
+ * 4. style 可覆盖 --ff-w 适配网格列宽；className 保留 folder-float--sm 兼容；
+ * 5. 全站配色仍由 RootLayout 注入的 --ff-color-light / --ff-color-dark 驱动。
  */
 import type { CSSProperties, ReactNode } from "react";
 import "./folder-float.css";
@@ -41,19 +41,26 @@ export default function FolderFloat({
   className,
   style,
 }: FolderFloatProps) {
-  const cls = ["folder-float", className].filter(Boolean).join(" ");
+  const cls = ["folder-float", "folder-card", className].filter(Boolean).join(" ");
   const safeHref = typeof href === "string" && isSafeHref(href) ? href : undefined;
 
-  // 严格四层：folder-float > ff-folder > ff-back / ff-paper / ff-front > lab / ff-sub
+  // 参考站 createFolderCard 的 SVG 原文，5 个 rect 的 x/y/width/height 一字未改
   const inner: ReactNode = (
-    <div className="ff-folder">
-      <span className="ff-back" aria-hidden="true" />
-      <span className="ff-paper" aria-hidden="true" />
-      <span className="ff-front">
+    <>
+      <div className="ff-icon">
+        <svg viewBox="0 0 100 80" className="folder__svg" aria-hidden="true">
+          <rect x="0" y="0" width="100" height="80" className="folder__back"></rect>
+          <rect x="15" y="8" width="70" height="60" className="paper-1"></rect>
+          <rect x="10" y="18" width="80" height="50" className="paper-2"></rect>
+          <rect x="0" y="10" width="100" height="70" className="folder__front"></rect>
+          <rect x="0" y="10" width="100" height="70" className="folder__front right"></rect>
+        </svg>
+      </div>
+      <div className="ff-caption">
         <span className="lab">{label}</span>
         {sub ? <span className="ff-sub">{sub}</span> : null}
-      </span>
-    </div>
+      </div>
+    </>
   );
 
   if (safeHref) {

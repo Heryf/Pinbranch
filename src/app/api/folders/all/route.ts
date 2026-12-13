@@ -1,9 +1,17 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 
 /**
- * 批量获取所有公开合集下的所有文件夹
+ * 批量获取所有合集下的所有文件夹（任务 D3 数据源）
  * 性能优化：单次查询替代 sidebar 中的循环 N+1 查询
+ *
+ * 权限边界（用户确认口径）：
+ * - 匿名访客：只返回公开合集（isPublic: true）的文件夹；
+ * - 已登录账号：返回全部合集（含私有合集）的文件夹；
+ * - 登录态响应可能含私有数据，必须 private,no-store，且两种响应都要 Vary: Cookie，
+ *   防止 CDN 把登录态结果缓存后下发给匿名用户。
  */
 // force-dynamic 必须保留：该路由不读 cookies/headers，若放开静态预渲染，
 // Next 会在构建期尝试连库并缓存空快照 {}（Vercel 构建期不连数据库）。
@@ -14,13 +22,22 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    // 1. 获取所有公开合集
+    // 1. 获取合集：匿名仅公开；登录放行全部
+    const session = await getServerSession(authOptions);
+    const isAuthenticated = !!session?.user;
     const collections = await prisma.collection.findMany({
-      where: { isPublic: true },
+      where: isAuthenticated ? {} : { isPublic: true },
       select: { id: true }
     });
 
-    if (collections.length === 0) return NextResponse.json({});
+    if (collections.length === 0) {
+      const empty = NextResponse.json({});
+      empty.headers.set('Vary', 'Cookie');
+      empty.headers.set('Cache-Control', isAuthenticated
+        ? 'private, no-store'
+        : 'public, s-maxage=10, stale-while-revalidate=60');
+      return empty;
+    }
 
     const collectionIds = collections.map(c => c.id);
 
@@ -48,16 +65,22 @@ export async function GET() {
     }
 
     const response = NextResponse.json(grouped);
-    // 读路径恢复短缓存（只含公开合集文件夹，无私密内容）：
-    // 10s 内重复刷新命中 CDN，不再每次都打函数 + 打库。
-    // 实时性由写路径 revalidateTag + publishUpdate（前端绕缓存回源）保证。
-    response.headers.set('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=60');
+    // 按登录态分流缓存：
+    // - 匿名：只含公开合集文件夹，可走 CDN 短缓存（10s），减少函数与数据库调用；
+    // - 登录：可能含私有合集文件夹，禁止任何共享缓存，绝不进 CDN。
+    // Vary: Cookie 让 CDN 按会话变体区分，避免登录/匿名响应互相串味。
+    response.headers.set('Vary', 'Cookie');
+    if (isAuthenticated) {
+      response.headers.set('Cache-Control', 'private, no-store');
+    } else {
+      response.headers.set('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=60');
+    }
     return response;
   } catch (error) {
     console.error("Failed to get all folders:", error);
     return NextResponse.json(
       { error: "Failed to get all folders" },
-      { status: 500 }
+      { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

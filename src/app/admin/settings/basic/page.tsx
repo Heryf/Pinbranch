@@ -27,6 +27,12 @@ import { AdminHeader } from "@/components/admin/header";
 import { useSettingImages } from "@/hooks/useSettingImages";
 import { updateSettingImage } from "@/actions/update-setting-image";
 import { notifySettingsUpdated } from "@/hooks/use-settings";
+import {
+  FOLDER_COLOR_PRESETS,
+  CUSTOM_THEME_KEY,
+  DEFAULT_THEME_KEY,
+  isValidHex,
+} from "@/lib/folder-colors";
 
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -68,6 +74,11 @@ export default function BasicSettingsPage() {
     folderDepthControl: "false",
     folderMaxDepth: "3",
     showCommunityLinks: "true",
+    // 12-10：侧边栏默认形态与书签夹全站配色（feature 组，无需数据库迁移）
+    sidebarDisplay: "expanded",
+    folderColorTheme: DEFAULT_THEME_KEY,
+    folderColorCustomLight: "",
+    folderColorCustomDark: "",
   });
 
   // 加载设置数据
@@ -182,6 +193,10 @@ export default function BasicSettingsPage() {
               showSearchPath: settings.showSearchPath ?? "true",
               folderDepthControl: settings.folderDepthControl ?? "false",
               folderMaxDepth: settings.folderMaxDepth ?? "3",
+              sidebarDisplay: settings.sidebarDisplay ?? "expanded",
+              folderColorTheme: settings.folderColorTheme ?? DEFAULT_THEME_KEY,
+              folderColorCustomLight: settings.folderColorCustomLight ?? "",
+              folderColorCustomDark: settings.folderColorCustomDark ?? "",
             };
           default:
             return {};
@@ -248,6 +263,18 @@ export default function BasicSettingsPage() {
       setLoading(false);
     }
   };
+
+  // 数据库可能存到非法值：展示层收敛到合法枚举，避免 Select 空白 / 色板无选中
+  const sidebarDisplayValue = ["expanded", "icon", "collapsed"].includes(settings.sidebarDisplay)
+    ? settings.sidebarDisplay
+    : "expanded";
+  const colorThemeValue =
+    FOLDER_COLOR_PRESETS.some((p) => p.key === settings.folderColorTheme) ||
+    settings.folderColorTheme === CUSTOM_THEME_KEY
+      ? settings.folderColorTheme
+      : DEFAULT_THEME_KEY;
+  const customHexValid =
+    isValidHex(settings.folderColorCustomLight) && isValidHex(settings.folderColorCustomDark);
 
   return (
     <div className="h-full bg-background">
@@ -462,6 +489,128 @@ export default function BasicSettingsPage() {
                         </SelectContent>
                       </Select>
                     </div>
+                  </CardContent>
+                </Card>
+
+                {/* 12-10：侧边栏默认显示方式（后台全站全局配置） */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">侧边栏默认显示方式</CardTitle>
+                    <CardDescription>
+                      全站全局配置，管理员设置一次，所有访客一致。只决定打开网站时的默认形态；
+                      左上角的按钮始终可以点开或收起侧边栏，后台管理端不受此设置影响。
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <Label htmlFor="sidebarDisplay" className="cursor-pointer shrink-0">
+                        默认形态
+                      </Label>
+                      <Select
+                        value={sidebarDisplayValue}
+                        onValueChange={(value) => handleSelectChange("sidebarDisplay", value)}
+                      >
+                        <SelectTrigger className="w-56" id="sidebarDisplay">
+                          <SelectValue placeholder="选择默认形态" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="expanded">正常展开（默认）</SelectItem>
+                          <SelectItem value="icon">仅显示图标</SelectItem>
+                          <SelectItem value="collapsed">默认收起</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      「默认收起」不是隐藏：页面默认只展示文件夹与书签，左上角按钮仍可随时打开侧边栏；
+                      「仅显示图标」用于减少侧边栏占用的横向空间。
+                    </p>
+                  </CardContent>
+                </Card>
+
+                {/* 12-10：书签夹全站色板（零数据库结构变更） */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">书签夹颜色</CardTitle>
+                    <CardDescription>
+                      全站统一配色：管理员选择一次，所有文件夹与所有访客一致，不新增数据库字段。
+                      每个预设内置「浅色主题 / 深色主题」一对颜色，切换主题自动协调。
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {FOLDER_COLOR_PRESETS.map((preset) => {
+                        const active = colorThemeValue === preset.key;
+                        return (
+                          <button
+                            key={preset.key}
+                            type="button"
+                            onClick={() => handleSelectChange("folderColorTheme", preset.key)}
+                            className={`flex items-center gap-2 rounded-lg border p-2 text-left text-xs transition-colors ${
+                              active
+                                ? "border-primary bg-primary/5 ring-1 ring-primary/40"
+                                : "border-border/60 hover:border-primary/50"
+                            }`}
+                            aria-pressed={active}
+                          >
+                            <span className="flex shrink-0 overflow-hidden rounded-md border border-border/40">
+                              <span className="block h-6 w-3.5" style={{ background: preset.light }} />
+                              <span className="block h-6 w-3.5" style={{ background: preset.dark }} />
+                            </span>
+                            <span className="min-w-0 flex-1 truncate font-medium">{preset.label}</span>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => handleSelectChange("folderColorTheme", CUSTOM_THEME_KEY)}
+                        className={`flex items-center gap-2 rounded-lg border p-2 text-left text-xs transition-colors ${
+                          colorThemeValue === CUSTOM_THEME_KEY
+                            ? "border-primary bg-primary/5 ring-1 ring-primary/40"
+                            : "border-border/60 hover:border-primary/50"
+                        }`}
+                        aria-pressed={colorThemeValue === CUSTOM_THEME_KEY}
+                      >
+                        <span className="flex h-6 w-7 shrink-0 items-center justify-center rounded-md border border-dashed border-border/60 text-[11px] text-muted-foreground">
+                          +
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-medium">自定义</span>
+                      </button>
+                    </div>
+
+                    {colorThemeValue === CUSTOM_THEME_KEY && (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid gap-2">
+                          <Label htmlFor="folderColorCustomLight">浅色主题显示色（#RRGGBB）</Label>
+                          <Input
+                            id="folderColorCustomLight"
+                            name="folderColorCustomLight"
+                            value={settings.folderColorCustomLight}
+                            onChange={handleChange}
+                            placeholder="#5E9FD6"
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor="folderColorCustomDark">深色主题显示色（#RRGGBB）</Label>
+                          <Input
+                            id="folderColorCustomDark"
+                            name="folderColorCustomDark"
+                            value={settings.folderColorCustomDark}
+                            onChange={handleChange}
+                            placeholder="#0E9F6E"
+                          />
+                        </div>
+                        <p className={`text-xs sm:col-span-2 ${customHexValid ? "text-muted-foreground" : "text-destructive"}`}>
+                          {customHexValid
+                            ? "两个颜色格式均合法，保存后生效。"
+                            : "两个都必须填写合法的 #RRGGBB；任一为空或非法时，前台会自动回退到「默认颜色」配色。"}
+                        </p>
+                      </div>
+                    )}
+
+                    <p className="text-xs text-muted-foreground">
+                      「默认颜色」与站点原有浅蓝 / 宝石绿一致，可用于恢复原始颜色。保存后刷新前台页面即可生效；
+                      后台与前台是不同页面，切换时会自动重新加载。
+                    </p>
                   </CardContent>
                 </Card>
               </div>
