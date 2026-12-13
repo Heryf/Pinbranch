@@ -472,11 +472,16 @@ export function WebsiteSidebar({
                 const folderTree = collectionFolderTrees.get(collection.id) || [];
                 const isExpanded = expandedCollections.has(collection.id);
                 const isSelected = selectedCollectionId === collection.id && !currentFolderId;
+                const isCurrent = selectedCollectionId === collection.id;
 
                 return (
                   <div
                     key={collection.id}
-                    className="space-y-0.5 rounded-lg transition-all duration-200"
+                    className={cn(
+                      "space-y-0.5 rounded-lg p-1 mb-2 border border-border/40 border-l-2 border-l-primary/70 bg-foreground/[0.035] transition-all duration-200",
+                      "group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:mb-0 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:border-l-0 group-data-[collapsible=icon]:bg-transparent",
+                      isCurrent && "bg-sidebar-accent/50 border-l-primary"
+                    )}
                   >
                     {/* 合集项 */}
                     <SidebarMenuItem>
@@ -490,7 +495,7 @@ export function WebsiteSidebar({
                             : ""
                         )}
                       >
-                        <div className="flex items-center gap-1.5 flex-1 min-w-0 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:py-0">
+                        <div className="relative flex items-center gap-1.5 flex-1 min-w-0 py-1 pl-3 before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-[18px] before:w-[3px] before:rounded-full before:bg-primary before:content-[''] group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:py-0 group-data-[collapsible=icon]:pl-0 group-data-[collapsible=icon]:before:content-none">
                           <div
                             onClick={(e) => toggleCollection(collection.id, e)}
                             className="shrink-0 p-0.5 rounded hover:bg-sidebar-accent cursor-pointer transition-colors group-data-[collapsible=icon]:hidden"
@@ -502,24 +507,34 @@ export function WebsiteSidebar({
                               )}
                             />
                           </div>
-                          <Folder
+                          <Library
                             className={cn(
-                              "h-3.5 w-3.5 shrink-0 fill-current transition-colors duration-200",
+                              "h-[17px] w-[17px] shrink-0 transition-colors duration-200 group-data-[collapsible=icon]:h-3.5 group-data-[collapsible=icon]:w-3.5",
                               isSelected
                                 ? "text-primary"
-                                : "text-muted-foreground/70"
+                                : "text-primary/80"
                             )}
                           />
                           <span
                             className={cn(
-                              "truncate text-[13px] leading-5 group-data-[collapsible=icon]:hidden",
+                              "truncate text-[14px] leading-5 font-semibold group-data-[collapsible=icon]:hidden",
                               isSelected
-                                ? "text-primary font-medium"
-                                : "text-foreground/90"
+                                ? "text-primary"
+                                : "text-foreground"
                             )}
                             title={collection.name}
                           >
                             {collection.name}
+                          </span>
+                          <span
+                            className={cn(
+                              "ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums group-data-[collapsible=icon]:hidden",
+                              isCurrent
+                                ? "bg-primary/20 text-primary"
+                                : "bg-foreground/[0.07] text-muted-foreground"
+                            )}
+                          >
+                            {collectionFolders.get(collection.id)?.length ?? folderTree.length}
                           </span>
                         </div>
                       </SidebarMenuButton>
